@@ -28,6 +28,8 @@ DATA = Path("/data/shutline")
 OPTIONS = Path("/data/options.json")
 SMTP_OPTIONS = {}
 SUBJECT = "Personal data removal request"
+TEST_SUBJECT = "Shutline reply-matching test"
+TEST_BODY = "This is a Shutline reply-matching test. Please reply to this message in the same email thread."
 REQUEST_BODY = (
     "Hello,\r\n\r\nPlease confirm whether you hold personal data about me "
     "and erase it where applicable. Please let me know the outcome or what "
@@ -369,7 +371,7 @@ class Handler(BaseHTTPRequestHandler):
 <button>Show brokers</button></form>{results}'''
 
     def summary(self, cases):
-        counts = Counter(case[3] for case in cases if case[3] != "Archived")
+        counts = Counter(case[3] for case in cases if case[3] != "Archived" and not case[6])
         groups = Counter()
         for status, count in counts.items():
             groups[STATUSES[status][0]] += count
@@ -426,16 +428,17 @@ class Handler(BaseHTTPRequestHandler):
                 )
             }
             attempts = dict(db.execute("SELECT case_id, state FROM deliveries"))
-            cases = db.execute("SELECT id, company, email, status, request_url, broker_id FROM cases ORDER BY id DESC").fetchall()
+            cases = db.execute("SELECT id, company, email, status, request_url, broker_id, is_test FROM cases ORDER BY id DESC").fetchall()
         selected_case = parse_qs(urlsplit(self.path).query).get("review", [""])[0]
         items = []
-        for case_id, company, email, status, request_url, broker_id in cases:
+        for case_id, company, email, status, request_url, broker_id, is_test in cases:
             broker = BROKERS.get(broker_id, {})
-            request_body = REQUEST_BODY
+            subject = TEST_SUBJECT if is_test else SUBJECT
+            request_body = TEST_BODY if is_test else REQUEST_BODY
             if profile and broker.get("email_template") and profile.get("region") in broker["regions"]:
                 request_body = broker["email_template"].format_map(profile)
             link = "mailto:" + quote(email, safe="@") + "?" + urlencode(
-                {"subject": SUBJECT, "body": request_body}, quote_via=quote
+                {"subject": subject, "body": request_body}, quote_via=quote
             )
             options = "".join(
                 f'<option{" selected" if value == status else ""}>{value}</option>' for value in STATUSES
@@ -460,8 +463,10 @@ class Handler(BaseHTTPRequestHandler):
 <button>Send this request</button></form>'''
                     message = ""
                 review = f'''<details id="preview-{case_id}"{opened}><summary>Review email request</summary>
-<p>To {escape(email)}</p><p>Subject: {SUBJECT}</p>
+<p>To {escape(email)}</p><p>Subject: {subject}</p>
 {message}{send_control}</details>'''
+            if is_test and status == "Sent" and not replies.get(case_id):
+                review += "<p>Waiting for a reply to the test email.</p>"
             if replies.get(case_id):
                 count, subject = replies[case_id]
                 review += f'<p>{count} matched email repl{"y" if count == 1 else "ies"}. Check your mailbox for the outcome.</p>'
@@ -479,7 +484,7 @@ class Handler(BaseHTTPRequestHandler):
 <div class="actions"><label>Status <select name="status">{options}</select></label>
 <button>Save status</button></div></form></article>''')
         return f'''<nav aria-label="Shutline sections"><a href="#requests">Requests</a>
-<a href="#directory">Broker directory</a><a href="#settings">Settings</a></nav>
+<a href="#directory">Broker directory</a><a href="#replies">Replies</a><a href="#settings">Settings</a></nav>
 {self.summary(cases)}
 <div class="dashboard-grid">
 <section id="requests"><h2>Removal cases</h2>{''.join(items) or '<p class="panel">No cases yet.</p>'}
@@ -490,9 +495,33 @@ class Handler(BaseHTTPRequestHandler):
 <button>Save case</button></form></details></section>
 <section id="directory">{self.directory(profile)}</section>
 </div>
+{self.replies_panel(mailbox, smtp, cases, replies)}
 <section id="settings"><h2>Settings</h2>{self.profile_form(profile)}{self.mail_form(smtp)}{self.reply_form(mailbox)}
 <details class="panel"><summary>VPN</summary>
 <p><a href="https://github.com/hassio-addons/app-tailscale" target="_blank" rel="noopener noreferrer">Set up the Tailscale exit node</a></p></details></section>'''
+
+    def replies_panel(self, mailbox, smtp, cases, replies):
+        escape = html.escape
+        items = "".join(
+            f'<li><a href="#case-{case[0]}">{escape(case[1])}</a> · {replies[case[0]][0]} '
+            f'matched · {escape(replies[case[0]][1])}</li>'
+            for case in cases if case[0] in replies
+        )
+        result = f"<ul>{items}</ul>" if items else "<p>No matched replies yet.</p>"
+        check = ""
+        if mailbox:
+            check = f'''<form method="post"><input type="hidden" name="token" value="{TOKEN}">
+<button name="imap_action" value="check">Check for replies</button></form>'''
+        else:
+            check = '<p><a href="#settings">Set up reply matching</a> to check your mailbox.</p>'
+        test = ""
+        if mailbox and smtp.get("smtp_enabled"):
+            test = f'''<details><summary>Test reply matching</summary>
+<p>Use a second email address you control. Send the test, reply in the same email thread, then check for replies here.</p>
+<form method="post"><input type="hidden" name="token" value="{TOKEN}">
+<label>Second email address <input type="email" name="reply_test_recipient" required maxlength="254"></label>
+<button>Prepare reply test</button></form></details>'''
+        return f'''<section id="replies" class="panel"><h2>Replies</h2>{result}{check}{test}</section>'''
 
     def mail_form(self, smtp):
         escape = html.escape
@@ -502,7 +531,7 @@ class Handler(BaseHTTPRequestHandler):
         test = ""
         if enabled:
             test = f'''<form method="post" class="actions"><input type="hidden" name="token" value="{TOKEN}">
-<button name="test_smtp" value="yes">Send test email</button>
+<button name="test_smtp" value="yes">Send SMTP test</button>
 <button name="mail_action" value="disconnect">Disconnect</button></form>'''
         return f'''<details class="panel" id="mail-settings"><summary>Email sending · {"Configured" if enabled else "Set up"}</summary>
 <p>Use your own mail provider. Gmail and iCloud Mail use an app password.</p>
@@ -576,7 +605,7 @@ form.elements.smtp_sender.addEventListener("input", () => {{
         with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
             db.execute("BEGIN IMMEDIATE")
             case = db.execute(
-                "SELECT email, broker_id FROM cases WHERE id = ? AND status = 'Draft' AND request_url IS NULL",
+                "SELECT email, broker_id, is_test FROM cases WHERE id = ? AND status = 'Draft' AND request_url IS NULL",
                 (case_id,),
             ).fetchone()
             if not case or not case[0]:
@@ -599,7 +628,7 @@ form.elements.smtp_sender.addEventListener("input", () => {{
                 self.render('<p>An SMTP attempt already exists for this case. Check your provider before sending again.</p>', 409)
                 return
         try:
-            send_email(options, recipient, SUBJECT, body, message_id)
+            send_email(options, recipient, TEST_SUBJECT if case[2] else SUBJECT, body, message_id)
         except (smtplib.SMTPRecipientsRefused, smtplib.SMTPAuthenticationError,
                 smtplib.SMTPSenderRefused, smtplib.SMTPConnectError, smtplib.SMTPDataError):
             with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
@@ -622,6 +651,26 @@ form.elements.smtp_sender.addEventListener("input", () => {{
             if not secrets.compare_digest(fields["token"][0].encode(), TOKEN.encode()):
                 self.send_error(403)
                 return
+            if "reply_test_recipient" in fields:
+                recipient = address(fields["reply_test_recipient"][0])
+                smtp = smtp_options()
+                if not smtp.get("smtp_enabled") or recipient.lower() == smtp.get("smtp_sender", "").lower():
+                    self.render('<p>Use a second email address you control for this test.</p><p><a href="./#replies">Return to Replies</a></p>', 400)
+                    return
+                with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
+                    if not mailbox_settings(db):
+                        raise ValueError
+                    db.execute("BEGIN IMMEDIATE")
+                    row = db.execute(
+                        "SELECT id FROM cases WHERE is_test = 1 AND email = ? AND status = 'Draft' ORDER BY id LIMIT 1",
+                        (recipient,),
+                    ).fetchone()
+                    case_id = row[0] if row else db.execute(
+                        "INSERT INTO cases (company, email, is_test) VALUES (?, ?, 1)",
+                        ("Reply-matching test", recipient),
+                    ).lastrowid
+                self.redirect(f"?review={case_id}#preview-{case_id}")
+                return
             if "imap_action" in fields:
                 action = fields["imap_action"][0]
                 if action == "save":
@@ -631,7 +680,7 @@ form.elements.smtp_sender.addEventListener("input", () => {{
                         db.execute("DELETE FROM mailbox")
                 elif action == "check":
                     count = sync_replies(check_connection=True)
-                    self.render(f'<p>Found {count} new matched replies.</p><p><a href="./#requests">Return to requests</a></p>')
+                    self.render(f'<p>Found {count} new matched replies.</p><p><a href="./#replies">View Replies</a></p>')
                     return
                 else:
                     raise ValueError
@@ -742,6 +791,8 @@ def initialise_database():
         columns = {column[1] for column in db.execute("PRAGMA table_info(cases)")}
         if "request_url" not in columns:
             db.execute("ALTER TABLE cases ADD COLUMN request_url TEXT")
+        if "is_test" not in columns:
+            db.execute("ALTER TABLE cases ADD COLUMN is_test INTEGER NOT NULL DEFAULT 0")
         if "broker_id" not in columns:
             db.execute("ALTER TABLE cases ADD COLUMN broker_id TEXT")
 
