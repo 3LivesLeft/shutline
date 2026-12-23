@@ -42,6 +42,7 @@ STATUSES = {
     "Suppressed": ("resolved", "The organisation confirmed suppression or an opt-out."),
     "No data held": ("resolved", "The organisation confirmed it held no matching data."),
     "Refused": ("refused", "The organisation refused the request."),
+    "Archived": ("draft", "This case is archived and excluded from the overview."),
 }
 STATUS_GROUPS = {
     "draft": "Drafts",
@@ -187,6 +188,7 @@ section {{min-width: 0; scroll-margin-top: 1rem}}
     .dashboard-grid {{grid-template-columns: minmax(0, 3fr) minmax(0, 2fr)}}
     .field-grid {{grid-template-columns: repeat(2, minmax(0, 1fr))}}
 }}
+article, details {{scroll-margin-top: 1rem}}
 article, .panel {{
     background: var(--surface); border: 1px solid var(--line); border-radius: .8rem;
     padding: 1rem; margin: 0 0 .85rem; overflow-wrap: anywhere;
@@ -269,11 +271,11 @@ class Handler(BaseHTTPRequestHandler):
 <button>Show brokers</button></form>{results}'''
 
     def summary(self, cases):
-        counts = Counter(case[3] for case in cases)
+        counts = Counter(case[3] for case in cases if case[3] != "Archived")
         groups = Counter()
         for status, count in counts.items():
             groups[STATUSES[status][0]] += count
-        total = len(cases)
+        total = sum(counts.values())
         if not total:
             return '<section class="summary"><h2>Removal overview</h2><p>No requests tracked yet.</p></section>'
         rows = []
@@ -318,6 +320,7 @@ class Handler(BaseHTTPRequestHandler):
             profile = read_profile(db)
             attempts = dict(db.execute("SELECT case_id, state FROM deliveries"))
             cases = db.execute("SELECT id, company, email, status, request_url, broker_id FROM cases ORDER BY id DESC").fetchall()
+        selected_case = parse_qs(urlsplit(self.path).query).get("review", [""])[0]
         items = []
         for case_id, company, email, status, request_url, broker_id in cases:
             broker = BROKERS.get(broker_id, {})
@@ -339,25 +342,30 @@ class Handler(BaseHTTPRequestHandler):
                 review = "<p>SMTP delivery is unverified. Check with your provider before sending again.</p>"
             elif attempts.get(case_id) == "accepted":
                 review = "<p>Your SMTP provider accepted this request.</p>"
-            elif smtp.get("smtp_enabled") and email and not request_url and status == "Draft":
-                review = f'''<details><summary>Review and send by SMTP</summary>
-<p>From {escape(smtp.get("smtp_sender", ""))} · To {escape(email)}</p>
-<p>Subject: {SUBJECT}</p>
-<form method="post"><input type="hidden" name="token" value="{TOKEN}">
+            elif email and not request_url and status == "Draft":
+                opened = " open" if selected_case == str(case_id) else ""
+                send_control = f'''<p><a href="{escape(link)}">Open in your email app</a> · <a href="#settings">Set up SMTP</a></p>'''
+                message = f'<label>Message <textarea readonly>{escape(request_body)}</textarea></label>'
+                if smtp.get("smtp_enabled"):
+                    send_control = f'''<form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <input type="hidden" name="send_case" value="{case_id}">
 <label>Message <textarea name="body" required maxlength="2000">{escape(request_body)}</textarea></label>
-<button>Send this request</button></form></details>'''
+<button>Send this request</button></form>'''
+                    message = ""
+                review = f'''<details id="preview-{case_id}"{opened}><summary>Review email request</summary>
+<p>To {escape(email)}</p><p>Subject: {SUBJECT}</p>
+{message}{send_control}</details>'''
             group, guidance = STATUSES[status]
             if status == "Confirmation link failed" and request_url == BROKERS["192-uk"]["route"]:
                 action += ' · <a href="https://www.192.com/help/contact/" target="_blank" rel="noopener noreferrer">Contact 192.com</a>'
-            items.append(f'''<article><div class="case-heading"><h3>{escape(company)}</h3>
+            items.append(f'''<article id="case-{case_id}"><div class="case-heading"><h3>{escape(company)}</h3>
 <span class="badge {group}">{escape(status)}</span></div>
 <p class="case-status">{escape(guidance)}</p>
 <p>{escape(email)} {action}</p>
-<form method="post"><input type="hidden" name="token" value="{TOKEN}">
+{review}<form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <input type="hidden" name="id" value="{case_id}">
 <div class="actions"><label>Status <select name="status">{options}</select></label>
-<button>Save status</button></div></form>{review}</article>''')
+<button>Save status</button></div></form></article>''')
         return f'''<nav aria-label="Shutline sections"><a href="#requests">Requests</a>
 <a href="#directory">Broker directory</a><a href="#settings">Settings</a></nav>
 {self.summary(cases)}
@@ -438,12 +446,20 @@ form.elements.smtp_sender.addEventListener("input", () => {{
         with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
             db.execute("BEGIN IMMEDIATE")
             case = db.execute(
-                "SELECT email FROM cases WHERE id = ? AND status = 'Draft' AND request_url IS NULL",
+                "SELECT email, broker_id FROM cases WHERE id = ? AND status = 'Draft' AND request_url IS NULL",
                 (case_id,),
             ).fetchone()
             if not case or not case[0]:
                 raise ValueError
             recipient = address(case[0])
+            if case[1] and db.execute(
+                """SELECT 1 FROM cases LEFT JOIN deliveries ON deliveries.case_id = cases.id
+                   WHERE cases.broker_id = ? AND cases.id != ?
+                   AND (cases.status = 'Sent' OR deliveries.case_id IS NOT NULL)""",
+                (case[1], case_id),
+            ).fetchone():
+                self.render('<p>Another request to this broker has already been sent or attempted.</p><p><a href="./#requests">Return to cases</a></p>', 409)
+                return
             claim = db.execute(
                 "INSERT OR IGNORE INTO deliveries (case_id, state) VALUES (?, 'review')", (case_id,)
             )
@@ -460,11 +476,12 @@ form.elements.smtp_sender.addEventListener("input", () => {{
         with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
             db.execute("UPDATE deliveries SET state = 'accepted' WHERE case_id = ?", (case_id,))
             db.execute("UPDATE cases SET status = 'Sent' WHERE id = ? AND status = 'Draft'", (case_id,))
-        self.redirect()
+        self.redirect(f"#case-{case_id}")
 
     def do_POST(self):
         if not self.authorised():
             return
+        destination = ""
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 24576:
@@ -511,10 +528,20 @@ form.elements.smtp_sender.addEventListener("input", () => {{
                         profile = read_profile(db)
                         if not broker.get("email") or profile.get("region") not in broker["regions"]:
                             raise ValueError
-                        db.execute(
-                            "INSERT INTO cases (company, email, broker_id) VALUES (?, ?, ?)",
-                            (broker["name"], address(broker["email"]), broker["id"]),
-                        )
+                        db.execute("BEGIN IMMEDIATE")
+                        existing = db.execute(
+                            """SELECT id, status FROM cases WHERE broker_id = ? AND status != 'Archived'
+                               ORDER BY CASE WHEN status = 'Draft' THEN 1 ELSE 0 END, id LIMIT 1""",
+                            (broker["id"],),
+                        ).fetchone()
+                        if existing is None:
+                            cursor = db.execute(
+                                "INSERT INTO cases (company, email, broker_id) VALUES (?, ?, ?)",
+                                (broker["name"], address(broker["email"]), broker["id"]),
+                            )
+                            existing = (cursor.lastrowid, "Draft")
+                        case_id, status = existing
+                        destination = f"?review={case_id}#preview-{case_id}" if status == "Draft" else f"#case-{case_id}"
                     else:
                         db.execute(
                             "INSERT INTO cases (company, email, status, request_url) VALUES (?, '', ?, ?)",
@@ -533,7 +560,7 @@ form.elements.smtp_sender.addEventListener("input", () => {{
         except (OSError, smtplib.SMTPException):
             self.render('<p>SMTP delivery failed or could not be confirmed. Check the configuration and delivery status.</p><p><a href="./">Return to Shutline</a></p>', 502)
             return
-        self.redirect()
+        self.redirect(destination)
 
     def redirect(self, fragment=""):
         self.send_response(303)
