@@ -1,6 +1,6 @@
 FROM python:3.13-alpine
 WORKDIR /app
-COPY server.py brokers.json ./
+COPY server.py brokers.json icon.png ./
 RUN addgroup -S shutline && adduser -S -G shutline shutline
 ENV PYTHONUNBUFFERED=1
 CMD ["python", "/app/server.py"]

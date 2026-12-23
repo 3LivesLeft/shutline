@@ -25,14 +25,42 @@ STATUSES = ("Draft", "Sent", "Action needed", "Deleted", "No data held", "Suppre
 
 def page(content):
     return f"""<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Shutline</title>
 <style>
-body {{color-scheme:light dark;font:1rem system-ui;max-width:46rem;margin:2rem auto;padding:0 1rem}}
-label {{display:block;margin:.6rem 0}} input,select,button {{font:inherit;padding:.3rem}}
-article {{border-top:1px solid gray;padding:.8rem 0}} a {{overflow-wrap:anywhere}}
+:root {{
+    color-scheme: light dark;
+    --page: #f8fafc; --text: #172334; --line: #8a97a7;
+    --control: #ffffff; --link: #18539a; --action: #e2f5ef;
+}}
+@media (prefers-color-scheme: dark) {{
+    :root {{
+        --page: #121820; --text: #eef3fa; --line: #748398;
+        --control: #1f2936; --link: #a9caff; --action: #223c36;
+    }}
+}}
+html {{background: var(--page); color: var(--text)}}
+body {{font: 1rem/1.5 system-ui; max-width: 46rem; margin: 1.5rem auto; padding: 0 1rem}}
+header {{display: flex; align-items: center; gap: .75rem}}
+header img {{border-radius: .75rem}}
+h1 {{margin: 0}}
+label {{display: block; margin: .6rem 0}}
+input,select,button {{
+    box-sizing: border-box; max-width: 100%; min-height: 2.75rem;
+    font: inherit; padding: .35rem .65rem; color: var(--text);
+    background: var(--control); border: 1px solid var(--line); border-radius: .45rem;
+}}
+button {{background: var(--action)}}
+:focus-visible {{outline: 2px solid var(--link); outline-offset: 2px}}
+article {{border-top: 1px solid var(--line); padding: .8rem 0}}
+a {{color: var(--link); overflow-wrap: anywhere}}
 </style>
-<main><h1>Shutline</h1>{content}</main></html>"""
+</head>
+<body><main><header><img src="./icon.png" alt="" width="48" height="48">
+<h1>Shutline</h1></header>{content}</main></body></html>"""
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -115,8 +143,17 @@ class Handler(BaseHTTPRequestHandler):
 <p><a href="https://github.com/hassio-addons/app-tailscale" target="_blank" rel="noopener noreferrer">Tailscale app setup</a></p>'''
 
     def do_GET(self):
-        if self.authorised():
-            self.render(self.dashboard())
+        if not self.authorised():
+            return
+        if urlsplit(self.path).path.endswith("/icon.png"):
+            icon = Path(__file__).with_name("icon.png").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(icon)))
+            self.end_headers()
+            self.wfile.write(icon)
+            return
+        self.render(self.dashboard())
 
     def do_POST(self):
         if not self.authorised():
