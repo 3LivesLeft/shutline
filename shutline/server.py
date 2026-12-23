@@ -62,6 +62,30 @@ STATUS_GROUPS = {
 }
 
 
+MAIL_PROVIDERS = {
+    "gmail": (
+        "Gmail", "smtp.gmail.com", 465, "tls", "imap.gmail.com",
+        "Enable 2-Step Verification, then create an app password for Shutline.",
+        "https://support.google.com/mail/answer/185833?hl=en-GB",
+    ),
+    "icloud": (
+        "iCloud Mail", "smtp.mail.me.com", 587, "starttls", "imap.mail.me.com",
+        "In your Apple Account, open Sign-In and Security → App-Specific Passwords and generate one for Shutline.",
+        "https://support.apple.com/en-gb/102654",
+    ),
+    "yahoo": (
+        "Yahoo Mail", "smtp.mail.yahoo.com", 465, "tls", "imap.mail.yahoo.com",
+        "In Yahoo Account Security, go to External connections and select Create app password.",
+        "https://help.yahoo.com/kb/account/sln15241.html",
+    ),
+    "fastmail": (
+        "Fastmail", "smtp.fastmail.com", 465, "tls", "imap.fastmail.com",
+        "Create a Mail app password in Settings → Privacy & Security. Use your Fastmail login address.",
+        "https://www.fastmail.help/hc/en-us/articles/360058752854-App-passwords",
+    ),
+}
+
+
 PROFILE_FIELDS = ("first_name", "last_name", "email", "region")
 
 
@@ -156,6 +180,25 @@ def send_email(options, recipient, subject, body, message_id=None):
         connection.send_message(message)
     finally:
         connection.close()
+
+
+def connect_provider(provider, email, password):
+    _, smtp_host, smtp_port, security, imap_host, _, _ = MAIL_PROVIDERS[provider]
+    email = address(email.strip())
+    password = password.strip()
+    if not password or len(password) > 512 or len(email) > 254:
+        raise ValueError
+    outgoing = {
+        "smtp_enabled": True, "smtp_host": smtp_host, "smtp_port": smtp_port,
+        "smtp_security": security, "smtp_sender": email, "smtp_username": email,
+        "smtp_password": password,
+    }
+    with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
+        current = mailbox_settings(db)
+        folder = current["folder"] if (current.get("host"), current.get("username")) == (imap_host, email) else "INBOX"
+        incoming = {"host": imap_host, "port": 993, "username": email, "password": password, "folder": folder}
+        db.execute("INSERT OR REPLACE INTO mail_settings VALUES (1, ?)", (json.dumps(outgoing),))
+        db.execute("INSERT OR REPLACE INTO mailbox VALUES (1, ?)", (json.dumps(incoming),))
 
 
 REPLY_LOCK = threading.Lock()
@@ -254,70 +297,7 @@ def page(content):
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Shutline</title>
-<style>
-:root {{
-    color-scheme: light dark;
-    --page: #f8fafc; --text: #172334; --line: #8a97a7;
-    --control: #ffffff; --link: #18539a; --action: #e2f5ef; --surface: #ffffff; --muted: #526176;
-}}
-@media (prefers-color-scheme: dark) {{
-    :root {{
-        --page: #121820; --text: #eef3fa; --line: #748398;
-        --control: #1f2936; --link: #a9caff; --action: #223c36; --surface: #1a2430; --muted: #b6c4d5;
-    }}
-}}
-html {{background: var(--page); color: var(--text)}}
-body {{font: 1rem/1.5 system-ui; max-width: 66rem; margin: 1.5rem auto; padding: 0 1rem}}
-header {{display: flex; align-items: center; gap: .75rem}}
-header img {{border-radius: .75rem}}
-h1 {{margin: 0}}
-label {{display: block; margin: .6rem 0}}
-input,select,button,textarea {{
-    box-sizing: border-box; max-width: 100%; min-height: 2.75rem;
-    font: inherit; padding: .35rem .65rem; color: var(--text);
-    background: var(--control); border: 1px solid var(--line); border-radius: .45rem;
-}}
-textarea {{display: block; width: 100%; min-height: 10rem; margin: .5rem 0}}
-button {{background: var(--action)}}
-:focus-visible {{outline: 2px solid var(--link); outline-offset: 2px}}
-nav {{display: flex; flex-wrap: wrap; gap: .6rem 1rem; margin: 1rem 0}}
-nav a {{padding: .25rem 0}}
-section {{min-width: 0; scroll-margin-top: 1rem}}
-.dashboard-grid, .field-grid {{display: grid; gap: 1rem}}
-@media (min-width: 50rem) {{
-    .dashboard-grid {{grid-template-columns: minmax(0, 3fr) minmax(0, 2fr)}}
-    .field-grid {{grid-template-columns: repeat(2, minmax(0, 1fr))}}
-}}
-article, details {{scroll-margin-top: 1rem}}
-article, .panel {{
-    background: var(--surface); border: 1px solid var(--line); border-radius: .8rem;
-    padding: 1rem; margin: 0 0 .85rem; overflow-wrap: anywhere;
-}}
-.panel > summary {{font-weight: 650; cursor: pointer}}
-.field-grid label {{margin: 0}}
-.field-grid input, .field-grid select {{display: block; width: 100%; margin: .25rem 0}}
-.actions {{display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .65rem}}
-.actions label {{margin: 0}}
-.muted {{color: var(--muted)}}
-section h2 {{margin: .2rem 0 .75rem}}
-
-a {{color: var(--link); overflow-wrap: anywhere}}
-.summary {{background: var(--surface); border: 1px solid var(--line); border-radius: .75rem; padding: .75rem 1rem; margin: 1.25rem 0}}
-.summary h2 {{margin: 0}}
-.status-chart {{list-style: none; padding: 0; display: grid; gap: .55rem}}
-.chart-label {{display: flex; justify-content: space-between; gap: .5rem}}
-.chart-track {{height: .4rem; border-radius: .25rem; background: var(--control); border: 1px solid var(--line); overflow: hidden}}
-.chart-fill {{display: block; height: 100%; background: var(--status-color)}}
-.badge {{display: inline-block; border: 1px solid var(--status-color); border-radius: 1rem; padding: .08rem .55rem; font-size: .85rem}}
-.draft {{ --status-color: #697686 }}
-.action {{ --status-color: #a26411 }}
-.pending {{ --status-color: #4279b8 }}
-.resolved {{ --status-color: #27866c }}
-.refused {{ --status-color: #b84c63 }}
-.case-heading {{display: flex; flex-wrap: wrap; align-items: center; gap: .5rem}}
-.case-heading h3 {{margin: 0}}
-.case-status {{margin: .45rem 0}}
-</style>
+<link rel="stylesheet" href="./dashboard.css">
 </head>
 <body><main><header><img src="./icon.png" alt="" width="48" height="48">
 <h1>Shutline</h1></header>{content}</main></body></html>"""
@@ -384,11 +364,12 @@ class Handler(BaseHTTPRequestHandler):
             width = 100 * count / total
             rows.append(f'''<li class="{group}"><div class="chart-label"><span>{label}</span><strong>{count}</strong></div>
 <div class="chart-track" aria-hidden="true"><span class="chart-fill" style="width: {width:.2f}%"></span></div></li>''')
-        return f'''<section class="summary"><h2>Removal overview</h2>
-<p>{total} tracked {'case' if total == 1 else 'cases'}</p>
+        return f'''<section class="summary"><div class="summary-header"><h2>Removal overview</h2>
+<p>{total} tracked {'case' if total == 1 else 'cases'}</p></div>
 <ul class="status-chart" aria-label="Cases by current stage">{''.join(rows)}</ul>
-<p>Deleted <strong>{counts['Deleted']}</strong> · Suppressed <strong>{counts['Suppressed']}</strong>
- · No data held <strong>{counts['No data held']}</strong></p>
+<dl class="outcome-list"><div><dt>Deleted</dt><dd>{counts['Deleted']}</dd></div>
+<div><dt>Suppressed</dt><dd>{counts['Suppressed']}</dd></div>
+<div><dt>No data held</dt><dd>{counts['No data held']}</dd></div></dl>
 <p>Based on the outcomes you record for tracked requests.</p></section>'''
 
     def profile_form(self, profile):
@@ -408,7 +389,7 @@ class Handler(BaseHTTPRequestHandler):
         if profile:
             clear = f'''<form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <button name="profile_action" value="clear">Clear saved profile</button></form>'''
-        return f'''<details><summary>Removal profile</summary>
+        return f'''<details class="panel" id="profile-settings"><summary>Removal profile</summary>
 <p>Saved on this Home Assistant device. Review which details appear in each draft before sending.</p>
 <form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <div class="field-grid">{inputs}</div><button name="profile_action" value="save">Save profile</button></form>{clear}</details>'''
@@ -491,9 +472,19 @@ class Handler(BaseHTTPRequestHandler):
             notice = f'<p role="status">Found {count} new matched {"reply" if count == 1 else "replies"}.</p>'
         reply_panel = self.replies_panel(mailbox, smtp, cases, replies, notice)
         show_replies_first = bool(notice)
+        mail_setup = parse_qs(urlsplit(self.path).query).get("mail_setup", [""])[0]
+        setup_notice = '<p class="panel" role="status">Mail settings saved. Send an SMTP test and check the reply mailbox below.</p>' if mail_setup == "saved" else ""
+
+        setup_links = []
+        if not profile:
+            setup_links.append('<a href="#profile-settings" data-open-panel>Add your removal profile</a>')
+        if not smtp.get("smtp_enabled") or not mailbox:
+            setup_links.append('<a href="#provider-settings" data-open-panel>Connect your email</a>')
+        setup = f'<section class="panel"><h2>Set up Shutline</h2><div class="actions">{"".join(setup_links)}</div></section>' if setup_links else ""
         return f'''<nav aria-label="Shutline sections"><a href="#requests">Requests</a>
 <a href="#directory">Broker directory</a><a href="#replies">Replies</a><a href="#settings">Settings</a></nav>
 {reply_panel if show_replies_first else ""}
+{setup}
 {self.summary(cases)}
 <div class="dashboard-grid">
 <section id="requests"><h2>Removal cases</h2>{''.join(items) or '<p class="panel">No cases yet.</p>'}
@@ -505,7 +496,7 @@ class Handler(BaseHTTPRequestHandler):
 <section id="directory">{self.directory(profile)}</section>
 </div>
 {"" if show_replies_first else reply_panel}
-<section id="settings"><h2>Settings</h2>{self.profile_form(profile)}{self.mail_form(smtp)}{self.reply_form(mailbox)}
+<section id="settings"><h2>Settings</h2>{setup_notice}{self.profile_form(profile)}{self.provider_form()}{self.mail_form(smtp)}{self.reply_form(mailbox)}
 <details class="panel"><summary>VPN</summary>
 <p><a href="https://github.com/hassio-addons/app-tailscale" target="_blank" rel="noopener noreferrer">Set up the Tailscale exit node</a></p></details></section>'''
 
@@ -532,6 +523,52 @@ class Handler(BaseHTTPRequestHandler):
 <button>Prepare reply test</button></form></details>'''
         return f'''<section id="replies" class="panel"><h2>Replies</h2>{notice}{result}{check}{test}</section>'''
 
+    def provider_form(self):
+        choices = "".join(
+            f'<option value="{key}">{html.escape(values[0])}</option>'
+            for key, values in MAIL_PROVIDERS.items()
+        )
+        instructions = "".join(
+            f'<div data-provider-help="{key}" hidden><p>{html.escape(values[5])} '
+            f'<a href="{values[6]}" target="_blank" rel="noopener noreferrer">Provider instructions</a></p>'
+            f'<p class="muted">SMTP {values[1]}:{values[2]} · IMAP {values[4]}:993</p></div>'
+            for key, values in MAIL_PROVIDERS.items()
+        )
+        return f'''<details class="panel" id="provider-settings"><summary>Connect a mail account</summary>
+<form method="post" id="provider-form" class="provider-form">
+<input type="hidden" name="token" value="{TOKEN}">
+<label>Mail provider <select name="mail_provider" id="provider-select" required>
+<option value="">Choose your provider</option>{choices}<option value="manual">Other / manual</option>
+</select></label>
+<div class="provider-help" aria-live="polite">{instructions}
+<p data-provider-help="manual" hidden>Use your provider’s server details. <a href="#mail-settings" data-open-panel>Set up SMTP manually</a>
+or <a href="#imap-settings" data-open-panel>set up IMAP manually</a>.</p></div>
+<fieldset id="provider-credentials" hidden disabled>
+<legend>Mailbox credentials</legend>
+<div class="field-grid"><label>Email address <input name="provider_email" type="email" autocomplete="email" required></label>
+<label>App password <input name="provider_password" type="password" autocomplete="new-password" required></label></div>
+<div class="actions"><button>Save sending and reply settings</button></div>
+</fieldset></form>
+<script>
+const providerSelect = document.getElementById("provider-select");
+const providerCredentials = document.getElementById("provider-credentials");
+function showProvider() {{
+    const value = providerSelect.value;
+    providerCredentials.hidden = providerCredentials.disabled = !value || value === "manual";
+    document.querySelectorAll("[data-provider-help]").forEach(item => {{
+        item.hidden = item.dataset.providerHelp !== value;
+    }});
+}}
+providerSelect.addEventListener("change", showProvider);
+showProvider();
+document.querySelectorAll("[data-open-panel]").forEach(link => {{
+    link.addEventListener("click", () => {{
+        const panel = document.querySelector(link.getAttribute("href"));
+        if (panel) panel.open = true;
+    }});
+}});
+</script></details>'''
+
     def mail_form(self, smtp):
         escape = html.escape
         sender = escape(smtp.get("smtp_sender", ""))
@@ -542,12 +579,9 @@ class Handler(BaseHTTPRequestHandler):
             test = f'''<form method="post" class="actions"><input type="hidden" name="token" value="{TOKEN}">
 <button name="test_smtp" value="yes">Send SMTP test</button>
 <button name="mail_action" value="disconnect">Disconnect</button></form>'''
-        return f'''<details class="panel" id="mail-settings"><summary>Email sending · {"Configured" if enabled else "Set up"}</summary>
+        return f'''<details class="panel" id="mail-settings"><summary>SMTP settings · {"Configured" if enabled else "Set up"}</summary>
 <p>Use your own mail provider. Gmail and iCloud Mail use an app password.</p>
 <form method="post" id="mail-form"><input type="hidden" name="token" value="{TOKEN}">
-<label>Provider preset <select id="mail-provider">
-<option value="">Custom or current settings</option><option value="gmail">Gmail</option><option value="icloud">iCloud Mail</option>
-</select></label>
 <div class="field-grid">
 <label>Sender email <input name="smtp_sender" type="email" value="{sender}" required></label>
 <label>SMTP username <input name="smtp_username" value="{escape(smtp.get("smtp_username", ""))}"></label>
@@ -557,21 +591,7 @@ class Handler(BaseHTTPRequestHandler):
 <option value="starttls" {"selected" if security == "starttls" else ""}>STARTTLS</option></select></label>
 <label>App password <input name="smtp_password" type="password" autocomplete="new-password"
  placeholder="{"Leave blank to keep existing password" if smtp.get("smtp_password") else "Enter app password"}"></label>
-</div><div class="actions"><button name="mail_action" value="save">Save email settings</button></div></form>{test}
-<script>
-const form = document.getElementById("mail-form");
-const provider = document.getElementById("mail-provider");
-provider.addEventListener("change", () => {{
-    const preset = {{gmail: ["smtp.gmail.com", "465", "tls"], icloud: ["smtp.mail.me.com", "587", "starttls"]}}[provider.value];
-    if (preset) {{
-        [form.elements.smtp_host.value, form.elements.smtp_port.value, form.elements.smtp_security.value] = preset;
-        form.elements.smtp_username.value = form.elements.smtp_sender.value;
-    }}
-}});
-form.elements.smtp_sender.addEventListener("input", () => {{
-    if (provider.value) form.elements.smtp_username.value = form.elements.smtp_sender.value;
-}});
-</script></details>'''
+</div><div class="actions"><button name="mail_action" value="save">Save email settings</button></div></form>{test}</details>'''
 
     def reply_form(self, mailbox):
         escape = html.escape
@@ -580,7 +600,7 @@ form.elements.smtp_sender.addEventListener("input", () => {{
             buttons = f'''<form method="post" class="actions"><input type="hidden" name="token" value="{TOKEN}">
 <button name="imap_action" value="check">Check for replies</button>
 <button name="imap_action" value="disconnect">Disconnect mailbox</button></form>'''
-        return f'''<details class="panel"><summary>Reply matching · {"Configured" if mailbox else "Set up"}</summary>
+        return f'''<details class="panel" id="imap-settings"><summary>IMAP settings · {"Configured" if mailbox else "Set up"}</summary>
 <p>Choose a dedicated mailbox or folder. Shutline checks the latest 100 message headers every 15 minutes.</p>
 <form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <div class="field-grid">
@@ -593,6 +613,14 @@ form.elements.smtp_sender.addEventListener("input", () => {{
 
     def do_GET(self):
         if not self.authorised():
+            return
+        if urlsplit(self.path).path.endswith("/dashboard.css"):
+            css = Path(__file__).with_name("dashboard.css").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/css; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(css)
             return
         if urlsplit(self.path).path.endswith("/icon.png"):
             icon = Path(__file__).with_name("icon.png").read_bytes()
@@ -659,6 +687,10 @@ form.elements.smtp_sender.addEventListener("input", () => {{
             fields = parse_qs(self.rfile.read(length).decode(), max_num_fields=12)
             if not secrets.compare_digest(fields["token"][0].encode(), TOKEN.encode()):
                 self.send_error(403)
+                return
+            if "mail_provider" in fields:
+                connect_provider(fields["mail_provider"][0], fields["provider_email"][0], fields["provider_password"][0])
+                self.redirect("?mail_setup=saved#settings")
                 return
             if "reply_test_recipient" in fields:
                 recipient = address(fields["reply_test_recipient"][0])
