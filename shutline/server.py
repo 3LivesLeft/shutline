@@ -1,6 +1,7 @@
 """Local Home Assistant dashboard for drafting and tracking removal requests."""
 
 import html
+import json
 import os
 import pwd
 import secrets
@@ -10,11 +11,15 @@ from email.errors import HeaderParseError
 from email.headerregistry import Address
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote, urlencode
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 DATA = Path("/data/shutline")
 INGRESS_PROXY = "172.30.32.2"
 TOKEN = secrets.token_urlsafe()
+BROKERS = {
+    broker["id"]: broker
+    for broker in json.loads(Path(__file__).with_name("brokers.json").read_text(encoding="utf-8"))
+}
 STATUSES = ("Draft", "Sent", "Action needed", "Deleted", "No data held", "Suppressed", "Refused")
 
 
@@ -50,12 +55,33 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def directory(self):
+        escape = html.escape
+        region = parse_qs(urlsplit(self.path).query).get("region", ["GB"])[0].upper()
+        cards = []
+        for broker in BROKERS.values():
+            if region not in broker["regions"]:
+                continue
+            cards.append(f'''<article><strong>{escape(broker["name"])}</strong>
+<p>{escape(broker["listing_type"])} · {escape(broker["guidance"])}</p>
+<p><a href="{escape(broker["route"])}" target="_blank" rel="noopener noreferrer">Open official request route</a>
+ · <a href="{escape(broker["source"])}" target="_blank" rel="noopener noreferrer">Source</a>
+ · Checked {escape(broker["checked"])}</p>
+<form method="post"><input type="hidden" name="token" value="{TOKEN}">
+<input type="hidden" name="broker" value="{escape(broker["id"])}">
+<button>Track this request</button></form></article>''')
+        results = "".join(cards) or "<p>No verified entries for this country yet. You can add a case manually below.</p>"
+        return f'''<h2>Broker directory</h2>
+<form method="get"><label>Country code <input name="region" value="{escape(region)}"
+ required pattern="[A-Za-z]{{2}}" maxlength="2" title="Two-letter country code, for example GB"></label>
+<button>Show brokers</button></form>{results}'''
+
     def dashboard(self):
         escape = html.escape
         with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db:
-            cases = db.execute("SELECT id, company, email, status FROM cases ORDER BY id DESC").fetchall()
+            cases = db.execute("SELECT id, company, email, status, request_url FROM cases ORDER BY id DESC").fetchall()
         items = []
-        for case_id, company, email, status in cases:
+        for case_id, company, email, status, request_url in cases:
             subject = "Personal data removal request"
             body = (
                 "Hello,\r\n\r\nPlease confirm whether you hold personal data about me "
@@ -68,13 +94,17 @@ class Handler(BaseHTTPRequestHandler):
             options = "".join(
                 f'<option{" selected" if value == status else ""}>{value}</option>' for value in STATUSES
             )
-            items.append(f'''<article><strong>{escape(company)}</strong> · {escape(email)}
-<p><a href="{escape(link)}">Open email draft</a></p>
+            if request_url:
+                action = f'<a href="{escape(request_url)}" target="_blank" rel="noopener noreferrer">Open official request route</a>'
+            else:
+                action = f'<a href="{escape(link)}">Open email draft</a>'
+            items.append(f'''<article><strong>{escape(company)}</strong> {escape(email)}
+<p>{action}</p>
 <form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <input type="hidden" name="id" value="{case_id}">
 <label>Status <select name="status">{options}</select></label>
 <button>Save status</button></form></article>''')
-        return f'''<h2>New removal case</h2>
+        return f'''{self.directory()}<h2>New removal case</h2>
 <p>Use the privacy email address published by the organisation. Review the draft in your mail app before sending.</p>
 <form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <label>Organisation <input name="company" required maxlength="120"></label>
@@ -105,6 +135,12 @@ class Handler(BaseHTTPRequestHandler):
                     if status not in STATUSES:
                         raise ValueError
                     db.execute("UPDATE cases SET status = ? WHERE id = ?", (status, int(fields["id"][0])))
+                elif "broker" in fields:
+                    broker = BROKERS[fields["broker"][0]]
+                    db.execute(
+                        "INSERT INTO cases (company, email, status, request_url) VALUES (?, '', ?, ?)",
+                        (broker["name"], "Action needed", broker["route"]),
+                    )
                 else:
                     company = fields["company"][0].strip()
                     email = fields["email"][0].strip()
@@ -120,6 +156,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
 
+def initialise_database():
+    with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
+        db.execute("""CREATE TABLE IF NOT EXISTS cases (
+            id INTEGER PRIMARY KEY,
+            company TEXT NOT NULL,
+            email TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'Draft'
+        )""")
+        columns = {column[1] for column in db.execute("PRAGMA table_info(cases)")}
+        if "request_url" not in columns:
+            db.execute("ALTER TABLE cases ADD COLUMN request_url TEXT")
+
+
 def main():
     os.umask(0o077)
     DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -129,13 +178,7 @@ def main():
     os.setgroups([])
     os.setgid(account.pw_gid)
     os.setuid(account.pw_uid)
-    with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
-        db.execute("""CREATE TABLE IF NOT EXISTS cases (
-            id INTEGER PRIMARY KEY,
-            company TEXT NOT NULL,
-            email TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'Draft'
-        )""")
+    initialise_database()
     ThreadingHTTPServer(("0.0.0.0", 8099), Handler).serve_forever()
 
 
