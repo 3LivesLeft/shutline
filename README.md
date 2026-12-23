@@ -12,10 +12,16 @@ You can also open **Settings → Apps → Install app → ⋮ → Repositories**
 
 Copy the inner `shutline` directory to your local Home Assistant apps directory (`/addons`). Refresh the app store, install Shutline from Local apps, start it, and open its web UI. The admin-only panel uses Supervisor Ingress. No host port is published.
 
+## Send through your own email provider
+
+In **Settings → Apps → Shutline → Configuration**, enable SMTP and enter the provider host, port, security mode, sender address and credentials. Use the settings published by your provider. Shutline supports implicit TLS and STARTTLS with certificate verification. Restart the app after saving and use **Send test email** to check delivery to your own address.
+
+For a manually added email case, open **Review and send by SMTP**, check the sender and recipient, and edit the message before choosing **Send this request**. A case moves to **Sent** when your SMTP provider accepts the message. A delivery whose result is uncertain is flagged for review to prevent repeated sends. Web forms and email confirmation links remain manual.
+
 ## VPN setup
 
 Install or reuse the [community Tailscale app](https://github.com/hassio-addons/app-tailscale). Enable `advertise_exit_node`, approve the advertised exit node in the Tailscale admin console, and select it in Tailscale on the phone, tablet or computer whose public internet traffic you want to route. The home connection becomes the point where that device's traffic exits to the internet.
 
 ## Next slice
 
-Expand the verified directory as official routes are checked. Add optional bring-your-own SMTP with explicit review, test send, queue and duplicate protection. Public listing checks and reply matching can follow once the manual workflow has been exercised.
+Expand the verified directory as official routes are checked. A background queue, reply matching and public listing checks can follow after the SMTP workflow has been tested with real providers.

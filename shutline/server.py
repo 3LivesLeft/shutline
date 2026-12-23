@@ -5,16 +5,27 @@ import json
 import os
 import pwd
 import secrets
+import smtplib
+import ssl
 import sqlite3
 from collections import Counter
 from contextlib import closing
 from email.errors import HeaderParseError
 from email.headerregistry import Address
+from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 DATA = Path("/data/shutline")
+OPTIONS = Path("/data/options.json")
+SMTP_OPTIONS = {}
+SUBJECT = "Personal data removal request"
+REQUEST_BODY = (
+    "Hello,\r\n\r\nPlease confirm whether you hold personal data about me "
+    "and erase it where applicable. Please let me know the outcome or what "
+    "information you need to identify my records.\r\n\r\nThank you."
+)
 INGRESS_PROXY = "172.30.32.2"
 TOKEN = secrets.token_urlsafe()
 BROKERS = {
@@ -39,6 +50,46 @@ STATUS_GROUPS = {
     "resolved": "Resolved",
     "refused": "Refused",
 }
+
+
+def smtp_options():
+    return SMTP_OPTIONS
+
+
+def address(value):
+    parsed = Address(addr_spec=value)
+    if not parsed.username or not parsed.domain:
+        raise ValueError("A complete email address is required.")
+    return parsed.addr_spec
+
+
+def send_email(options, recipient, subject, body):
+    if not options.get("smtp_enabled") or not options.get("smtp_host"):
+        raise ValueError("Enable and configure SMTP in the Shutline app configuration.")
+    sender = address(options.get("smtp_sender", ""))
+    recipient = address(recipient)
+    security = options["smtp_security"]
+    if security not in ("tls", "starttls"):
+        raise ValueError("Use TLS or STARTTLS.")
+    context = ssl.create_default_context()
+    host, port = options["smtp_host"], options["smtp_port"]
+    if security == "tls":
+        connection = smtplib.SMTP_SSL(host, port, timeout=10, context=context)
+    else:
+        connection = smtplib.SMTP(host, port, timeout=10)
+    try:
+        if security == "starttls":
+            connection.starttls(context=context)
+        if options.get("smtp_username"):
+            connection.login(options["smtp_username"], options.get("smtp_password", ""))
+        message = EmailMessage()
+        message["From"] = sender
+        message["To"] = recipient
+        message["Subject"] = subject
+        message.set_content(body)
+        connection.send_message(message)
+    finally:
+        connection.close()
 
 
 def page(content):
@@ -66,11 +117,12 @@ header {{display: flex; align-items: center; gap: .75rem}}
 header img {{border-radius: .75rem}}
 h1 {{margin: 0}}
 label {{display: block; margin: .6rem 0}}
-input,select,button {{
+input,select,button,textarea {{
     box-sizing: border-box; max-width: 100%; min-height: 2.75rem;
     font: inherit; padding: .35rem .65rem; color: var(--text);
     background: var(--control); border: 1px solid var(--line); border-radius: .45rem;
 }}
+textarea {{display: block; width: 100%; min-height: 10rem; margin: .5rem 0}}
 button {{background: var(--action)}}
 :focus-visible {{outline: 2px solid var(--link); outline-offset: 2px}}
 article {{border-top: 1px solid var(--line); padding: .8rem 0}}
@@ -160,18 +212,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def dashboard(self):
         escape = html.escape
+        smtp = smtp_options()
         with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db:
+            attempts = dict(db.execute("SELECT case_id, state FROM deliveries"))
             cases = db.execute("SELECT id, company, email, status, request_url FROM cases ORDER BY id DESC").fetchall()
         items = []
         for case_id, company, email, status, request_url in cases:
-            subject = "Personal data removal request"
-            body = (
-                "Hello,\r\n\r\nPlease confirm whether you hold personal data about me "
-                "and erase it where applicable. Please let me know the outcome or what "
-                "information you need to identify my records.\r\n\r\nThank you."
-            )
             link = "mailto:" + quote(email, safe="@") + "?" + urlencode(
-                {"subject": subject, "body": body}, quote_via=quote
+                {"subject": SUBJECT, "body": REQUEST_BODY}, quote_via=quote
             )
             options = "".join(
                 f'<option{" selected" if value == status else ""}>{value}</option>' for value in STATUSES
@@ -180,6 +228,19 @@ class Handler(BaseHTTPRequestHandler):
                 action = f'<a href="{escape(request_url)}" target="_blank" rel="noopener noreferrer">Open official request route</a>'
             else:
                 action = f'<a href="{escape(link)}">Open email draft</a>'
+            review = ""
+            if attempts.get(case_id) == "review":
+                review = "<p>SMTP delivery is unverified. Check with your provider before sending again.</p>"
+            elif attempts.get(case_id) == "accepted":
+                review = "<p>Your SMTP provider accepted this request.</p>"
+            elif smtp.get("smtp_enabled") and email and not request_url and status == "Draft":
+                review = f'''<details><summary>Review and send by SMTP</summary>
+<p>From {escape(smtp.get("smtp_sender", ""))} · To {escape(email)}</p>
+<p>Subject: {SUBJECT}</p>
+<form method="post"><input type="hidden" name="token" value="{TOKEN}">
+<input type="hidden" name="send_case" value="{case_id}">
+<label>Message <textarea name="body" required maxlength="2000">{escape(REQUEST_BODY)}</textarea></label>
+<button>Send this request</button></form></details>'''
             group, guidance = STATUSES[status]
             if status == "Confirmation link failed" and request_url == BROKERS["192-uk"]["route"]:
                 action += ' · <a href="https://www.192.com/help/contact/" target="_blank" rel="noopener noreferrer">Contact 192.com</a>'
@@ -190,7 +251,11 @@ class Handler(BaseHTTPRequestHandler):
 <form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <input type="hidden" name="id" value="{case_id}">
 <label>Status <select name="status">{options}</select></label>
-<button>Save status</button></form></article>''')
+<button>Save status</button></form>{review}</article>''')
+        test = ""
+        if smtp.get("smtp_enabled"):
+            test = f'''<form method="post"><input type="hidden" name="token" value="{TOKEN}">
+<button name="test_smtp" value="yes">Send test email to {escape(smtp.get("smtp_sender", ""))}</button></form>'''
         return f'''{self.summary(cases)}<h2>Removal cases</h2>{''.join(items) or '<p>No cases yet.</p>'}
 {self.directory()}<h2>New removal case</h2>
 <p>Use the privacy email address published by the organisation. Review the draft in your mail app before sending.</p>
@@ -198,6 +263,7 @@ class Handler(BaseHTTPRequestHandler):
 <label>Organisation <input name="company" required maxlength="120"></label>
 <label>Privacy email <input name="email" type="email" required maxlength="254"></label>
 <button>Save case</button></form>
+<h2>Email automation</h2><p>Configure optional SMTP in the Shutline app configuration. Only email drafts can be sent through SMTP.</p>{test}
 <h2>VPN</h2><p>Use the community Tailscale app to advertise an exit node. Approve it in Tailscale and select it on the device you want to route.</p>
 <p><a href="https://github.com/hassio-addons/app-tailscale" target="_blank" rel="noopener noreferrer">Tailscale app setup</a></p>'''
 
@@ -214,16 +280,58 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.render(self.dashboard())
 
+    def deliver_case(self, case_id, body):
+        if not body.strip() or len(body) > 2000:
+            raise ValueError
+        options = smtp_options()
+        if not options.get("smtp_enabled") or not options.get("smtp_host"):
+            raise ValueError
+        address(options.get("smtp_sender", ""))
+        with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            case = db.execute(
+                "SELECT email FROM cases WHERE id = ? AND status = 'Draft' AND request_url IS NULL",
+                (case_id,),
+            ).fetchone()
+            if not case or not case[0]:
+                raise ValueError
+            recipient = address(case[0])
+            claim = db.execute(
+                "INSERT OR IGNORE INTO deliveries (case_id, state) VALUES (?, 'review')", (case_id,)
+            )
+            if not claim.rowcount:
+                self.render('<p>An SMTP attempt already exists for this case. Check your provider before sending again.</p>', 409)
+                return
+        try:
+            send_email(options, recipient, SUBJECT, body)
+        except (smtplib.SMTPRecipientsRefused, smtplib.SMTPAuthenticationError,
+                smtplib.SMTPSenderRefused, smtplib.SMTPConnectError, smtplib.SMTPDataError):
+            with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
+                db.execute("DELETE FROM deliveries WHERE case_id = ?", (case_id,))
+            raise
+        with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
+            db.execute("UPDATE deliveries SET state = 'accepted' WHERE case_id = ?", (case_id,))
+            db.execute("UPDATE cases SET status = 'Sent' WHERE id = ? AND status = 'Draft'", (case_id,))
+        self.redirect()
+
     def do_POST(self):
         if not self.authorised():
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= 4096:
+            if not 0 < length <= 24576:
                 raise ValueError
             fields = parse_qs(self.rfile.read(length).decode(), max_num_fields=5)
             if not secrets.compare_digest(fields["token"][0].encode(), TOKEN.encode()):
                 self.send_error(403)
+                return
+            if "test_smtp" in fields:
+                options = smtp_options()
+                send_email(options, options.get("smtp_sender", ""), "Shutline SMTP test", "Your SMTP provider accepted this test email from Shutline.")
+                self.render('<p>Your SMTP provider accepted the test email. Check your inbox.</p><p><a href="./">Return to Shutline</a></p>')
+                return
+            if "send_case" in fields:
+                self.deliver_case(int(fields["send_case"][0]), fields["body"][0])
                 return
             with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
                 if "id" in fields:
@@ -240,13 +348,19 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     company = fields["company"][0].strip()
                     email = fields["email"][0].strip()
-                    parsed = Address(addr_spec=email)
-                    if not company or len(company) > 120 or len(email) > 254 or not parsed.domain:
+                    email = address(email)
+                    if not company or len(company) > 120 or len(email) > 254:
                         raise ValueError
                     db.execute("INSERT INTO cases (company, email) VALUES (?, ?)", (company, email))
         except (HeaderParseError, KeyError, ValueError):
             self.render('<p>Check the submitted details and return to the dashboard.</p>', 400)
             return
+        except (OSError, smtplib.SMTPException):
+            self.render('<p>SMTP delivery failed or could not be confirmed. Check the configuration and delivery status.</p><p><a href="./">Return to Shutline</a></p>', 502)
+            return
+        self.redirect()
+
+    def redirect(self):
         self.send_response(303)
         self.send_header("Location", "./")
         self.end_headers()
@@ -260,12 +374,15 @@ def initialise_database():
             email TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'Draft'
         )""")
+        db.execute("CREATE TABLE IF NOT EXISTS deliveries (case_id INTEGER PRIMARY KEY, state TEXT NOT NULL)")
         columns = {column[1] for column in db.execute("PRAGMA table_info(cases)")}
         if "request_url" not in columns:
             db.execute("ALTER TABLE cases ADD COLUMN request_url TEXT")
 
 
 def main():
+    if OPTIONS.exists():
+        SMTP_OPTIONS.update(json.loads(OPTIONS.read_text(encoding="utf-8")))
     os.umask(0o077)
     DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
     account = pwd.getpwnam("shutline")
