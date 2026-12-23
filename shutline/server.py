@@ -73,7 +73,41 @@ def save_profile(db, fields):
 
 
 def smtp_options():
-    return SMTP_OPTIONS
+    with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db:
+        row = db.execute("SELECT settings FROM mail_settings WHERE id = 1").fetchone()
+    return json.loads(row[0]) if row else SMTP_OPTIONS
+
+
+def save_mail_settings(fields):
+    current = smtp_options()
+    settings = {
+        key: fields[key][0].strip()
+        for key in ("smtp_host", "smtp_security", "smtp_sender", "smtp_username", "smtp_password")
+        if key in fields
+    }
+    host = settings.get("smtp_host", "")
+    port = int(fields["smtp_port"][0])
+    if not host or len(host) > 253 or any(c.isspace() for c in host) or not 1 <= port <= 65535:
+        raise ValueError
+    if settings.get("smtp_security") not in ("tls", "starttls"):
+        raise ValueError
+    settings["smtp_port"] = port
+    settings["smtp_sender"] = address(settings.get("smtp_sender", ""))
+    settings.setdefault("smtp_username", "")
+    settings["smtp_enabled"] = True
+    connection_fields = ("smtp_host", "smtp_port", "smtp_security", "smtp_username")
+    if not settings.get("smtp_password") and all(settings[k] == current.get(k, "") for k in connection_fields):
+        settings["smtp_password"] = current.get("smtp_password", "")
+    if settings["smtp_username"] and not settings.get("smtp_password"):
+        raise ValueError
+    with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
+        db.execute("INSERT OR REPLACE INTO mail_settings VALUES (1, ?)", (json.dumps(settings),))
+
+
+def disconnect_mail():
+    with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
+        db.execute("INSERT OR REPLACE INTO mail_settings VALUES (1, ?)", ('{"smtp_enabled":false}',))
+
 
 
 def address(value):
@@ -123,16 +157,16 @@ def page(content):
 :root {{
     color-scheme: light dark;
     --page: #f8fafc; --text: #172334; --line: #8a97a7;
-    --control: #ffffff; --link: #18539a; --action: #e2f5ef;
+    --control: #ffffff; --link: #18539a; --action: #e2f5ef; --surface: #ffffff; --muted: #526176;
 }}
 @media (prefers-color-scheme: dark) {{
     :root {{
         --page: #121820; --text: #eef3fa; --line: #748398;
-        --control: #1f2936; --link: #a9caff; --action: #223c36;
+        --control: #1f2936; --link: #a9caff; --action: #223c36; --surface: #1a2430; --muted: #b6c4d5;
     }}
 }}
 html {{background: var(--page); color: var(--text)}}
-body {{font: 1rem/1.5 system-ui; max-width: 46rem; margin: 1.5rem auto; padding: 0 1rem}}
+body {{font: 1rem/1.5 system-ui; max-width: 66rem; margin: 1.5rem auto; padding: 0 1rem}}
 header {{display: flex; align-items: center; gap: .75rem}}
 header img {{border-radius: .75rem}}
 h1 {{margin: 0}}
@@ -145,9 +179,28 @@ input,select,button,textarea {{
 textarea {{display: block; width: 100%; min-height: 10rem; margin: .5rem 0}}
 button {{background: var(--action)}}
 :focus-visible {{outline: 2px solid var(--link); outline-offset: 2px}}
-article {{border-top: 1px solid var(--line); padding: .8rem 0}}
+nav {{display: flex; flex-wrap: wrap; gap: .6rem 1rem; margin: 1rem 0}}
+nav a {{padding: .25rem 0}}
+section {{min-width: 0; scroll-margin-top: 1rem}}
+.dashboard-grid, .field-grid {{display: grid; gap: 1rem}}
+@media (min-width: 50rem) {{
+    .dashboard-grid {{grid-template-columns: minmax(0, 3fr) minmax(0, 2fr)}}
+    .field-grid {{grid-template-columns: repeat(2, minmax(0, 1fr))}}
+}}
+article, .panel {{
+    background: var(--surface); border: 1px solid var(--line); border-radius: .8rem;
+    padding: 1rem; margin: 0 0 .85rem; overflow-wrap: anywhere;
+}}
+.panel > summary {{font-weight: 650; cursor: pointer}}
+.field-grid label {{margin: 0}}
+.field-grid input, .field-grid select {{display: block; width: 100%; margin: .25rem 0}}
+.actions {{display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .65rem}}
+.actions label {{margin: 0}}
+.muted {{color: var(--muted)}}
+section h2 {{margin: .2rem 0 .75rem}}
+
 a {{color: var(--link); overflow-wrap: anywhere}}
-.summary {{border: 1px solid var(--line); border-radius: .75rem; padding: .75rem 1rem; margin: 1.25rem 0}}
+.summary {{background: var(--surface); border: 1px solid var(--line); border-radius: .75rem; padding: .75rem 1rem; margin: 1.25rem 0}}
 .summary h2 {{margin: 0}}
 .status-chart {{list-style: none; padding: 0; display: grid; gap: .55rem}}
 .chart-label {{display: flex; justify-content: space-between; gap: .5rem}}
@@ -208,7 +261,7 @@ class Handler(BaseHTTPRequestHandler):
  · Checked {escape(broker["checked"])}</p>
 <form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <input type="hidden" name="broker" value="{escape(broker["id"])}">
-<button>Track form request</button>{email_action}</form></article>''')
+<div class="actions"><button>Track form request</button>{email_action}</div></form></article>''')
         results = "".join(cards) or "<p>No verified entries for this country yet. You can add a case manually below.</p>"
         return f'''<h2>Broker directory</h2>
 <form method="get"><label>Country code <input name="region" value="{escape(region)}"
@@ -256,7 +309,7 @@ class Handler(BaseHTTPRequestHandler):
         return f'''<details><summary>Removal profile</summary>
 <p>Saved on this Home Assistant device. Review which details appear in each draft before sending.</p>
 <form method="post"><input type="hidden" name="token" value="{TOKEN}">
-{inputs}<button name="profile_action" value="save">Save profile</button></form>{clear}</details>'''
+<div class="field-grid">{inputs}</div><button name="profile_action" value="save">Save profile</button></form>{clear}</details>'''
 
     def dashboard(self):
         escape = html.escape
@@ -303,22 +356,64 @@ class Handler(BaseHTTPRequestHandler):
 <p>{escape(email)} {action}</p>
 <form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <input type="hidden" name="id" value="{case_id}">
-<label>Status <select name="status">{options}</select></label>
-<button>Save status</button></form>{review}</article>''')
-        test = ""
-        if smtp.get("smtp_enabled"):
-            test = f'''<form method="post"><input type="hidden" name="token" value="{TOKEN}">
-<button name="test_smtp" value="yes">Send test email to {escape(smtp.get("smtp_sender", ""))}</button></form>'''
-        return f'''{self.summary(cases)}{self.profile_form(profile)}<h2>Removal cases</h2>{''.join(items) or '<p>No cases yet.</p>'}
-{self.directory(profile)}<h2>New removal case</h2>
-<p>Use the privacy email address published by the organisation. Review the draft in your mail app before sending.</p>
+<div class="actions"><label>Status <select name="status">{options}</select></label>
+<button>Save status</button></div></form>{review}</article>''')
+        return f'''<nav aria-label="Shutline sections"><a href="#requests">Requests</a>
+<a href="#directory">Broker directory</a><a href="#settings">Settings</a></nav>
+{self.summary(cases)}
+<div class="dashboard-grid">
+<section id="requests"><h2>Removal cases</h2>{''.join(items) or '<p class="panel">No cases yet.</p>'}
+<details class="panel"><summary>Add an organisation</summary>
 <form method="post"><input type="hidden" name="token" value="{TOKEN}">
-<label>Organisation <input name="company" required maxlength="120"></label>
-<label>Privacy email <input name="email" type="email" required maxlength="254"></label>
-<button>Save case</button></form>
-<h2>Email automation</h2><p>Configure optional SMTP in the Shutline app configuration. Only email drafts can be sent through SMTP.</p>{test}
-<h2>VPN</h2><p>Use the community Tailscale app to advertise an exit node. Approve it in Tailscale and select it on the device you want to route.</p>
-<p><a href="https://github.com/hassio-addons/app-tailscale" target="_blank" rel="noopener noreferrer">Tailscale app setup</a></p>'''
+<div class="field-grid"><label>Organisation <input name="company" required maxlength="120"></label>
+<label>Privacy email <input name="email" type="email" required maxlength="254"></label></div>
+<button>Save case</button></form></details></section>
+<section id="directory">{self.directory(profile)}</section>
+</div>
+<section id="settings"><h2>Settings</h2>{self.profile_form(profile)}{self.mail_form(smtp)}
+<details class="panel"><summary>VPN</summary>
+<p><a href="https://github.com/hassio-addons/app-tailscale" target="_blank" rel="noopener noreferrer">Set up the Tailscale exit node</a></p></details></section>'''
+
+    def mail_form(self, smtp):
+        escape = html.escape
+        sender = escape(smtp.get("smtp_sender", ""))
+        enabled = smtp.get("smtp_enabled")
+        security = smtp.get("smtp_security", "tls")
+        test = ""
+        if enabled:
+            test = f'''<form method="post" class="actions"><input type="hidden" name="token" value="{TOKEN}">
+<button name="test_smtp" value="yes">Send test email</button>
+<button name="mail_action" value="disconnect">Disconnect</button></form>'''
+        return f'''<details class="panel" id="mail-settings"><summary>Email sending · {"Configured" if enabled else "Set up"}</summary>
+<p>Use your own mail provider. Gmail and iCloud Mail use an app password.</p>
+<form method="post" id="mail-form"><input type="hidden" name="token" value="{TOKEN}">
+<label>Provider preset <select id="mail-provider">
+<option value="">Custom or current settings</option><option value="gmail">Gmail</option><option value="icloud">iCloud Mail</option>
+</select></label>
+<div class="field-grid">
+<label>Sender email <input name="smtp_sender" type="email" value="{sender}" required></label>
+<label>SMTP username <input name="smtp_username" value="{escape(smtp.get("smtp_username", ""))}"></label>
+<label>SMTP host <input name="smtp_host" value="{escape(smtp.get("smtp_host", ""))}" required></label>
+<label>Port <input name="smtp_port" type="number" min="1" max="65535" value="{int(smtp.get("smtp_port", 465))}" required></label>
+<label>Security <select name="smtp_security"><option value="tls" {"selected" if security == "tls" else ""}>TLS</option>
+<option value="starttls" {"selected" if security == "starttls" else ""}>STARTTLS</option></select></label>
+<label>App password <input name="smtp_password" type="password" autocomplete="new-password"
+ placeholder="{"Leave blank to keep existing password" if smtp.get("smtp_password") else "Enter app password"}"></label>
+</div><div class="actions"><button name="mail_action" value="save">Save email settings</button></div></form>{test}
+<script>
+const form = document.getElementById("mail-form");
+const provider = document.getElementById("mail-provider");
+provider.addEventListener("change", () => {{
+    const preset = {{gmail: ["smtp.gmail.com", "465", "tls"], icloud: ["smtp.mail.me.com", "587", "starttls"]}}[provider.value];
+    if (preset) {{
+        [form.elements.smtp_host.value, form.elements.smtp_port.value, form.elements.smtp_security.value] = preset;
+        form.elements.smtp_username.value = form.elements.smtp_sender.value;
+    }}
+}});
+form.elements.smtp_sender.addEventListener("input", () => {{
+    if (provider.value) form.elements.smtp_username.value = form.elements.smtp_sender.value;
+}});
+</script></details>'''
 
     def do_GET(self):
         if not self.authorised():
@@ -374,9 +469,19 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 24576:
                 raise ValueError
-            fields = parse_qs(self.rfile.read(length).decode(), max_num_fields=8)
+            fields = parse_qs(self.rfile.read(length).decode(), max_num_fields=12)
             if not secrets.compare_digest(fields["token"][0].encode(), TOKEN.encode()):
                 self.send_error(403)
+                return
+            if "mail_action" in fields:
+                action = fields["mail_action"][0]
+                if action == "save":
+                    save_mail_settings(fields)
+                elif action == "disconnect":
+                    disconnect_mail()
+                else:
+                    raise ValueError
+                self.redirect("#settings")
                 return
             if "test_smtp" in fields:
                 options = smtp_options()
@@ -430,9 +535,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.redirect()
 
-    def redirect(self):
+    def redirect(self, fragment=""):
         self.send_response(303)
-        self.send_header("Location", "./")
+        self.send_header("Location", "./" + fragment)
         self.end_headers()
 
 
@@ -445,6 +550,7 @@ def initialise_database():
             status TEXT NOT NULL DEFAULT 'Draft'
         )""")
         db.execute("CREATE TABLE IF NOT EXISTS deliveries (case_id INTEGER PRIMARY KEY, state TEXT NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS mail_settings (id INTEGER PRIMARY KEY CHECK (id = 1), settings TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS profile (id INTEGER PRIMARY KEY CHECK (id = 1), details TEXT NOT NULL)")
         columns = {column[1] for column in db.execute("PRAGMA table_info(cases)")}
         if "request_url" not in columns:

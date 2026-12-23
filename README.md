@@ -14,7 +14,7 @@ Copy the inner `shutline` directory to your local Home Assistant apps directory 
 
 ## Send through your own email provider
 
-In **Settings → Apps → Shutline → Configuration**, enable SMTP and enter the provider host, port, security mode, sender address and credentials. Use the settings published by your provider. Shutline supports implicit TLS and STARTTLS with certificate verification. Restart the app after saving and use **Send test email** to check delivery to your own address.
+Open Shutline and go to **Settings → Email sending**. Choose Gmail or iCloud Mail to fill in the connection settings, or enter the settings for another SMTP provider. Save your sender address and app password, then select **Send test email**. Settings are stored in the app's private data directory and apply immediately. Existing Home Assistant configuration is used until you save or disconnect in Shutline.
 
 For a manually added email case, open **Review and send by SMTP**, check the sender and recipient, and edit the message before choosing **Send this request**. A case moves to **Sent** when your SMTP provider accepts the message. A delivery whose result is uncertain is flagged for review to prevent repeated sends. Web forms and email confirmation links remain manual.
 
