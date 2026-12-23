@@ -6,6 +6,7 @@ import os
 import pwd
 import secrets
 import sqlite3
+from collections import Counter
 from contextlib import closing
 from email.errors import HeaderParseError
 from email.headerregistry import Address
@@ -20,7 +21,24 @@ BROKERS = {
     broker["id"]: broker
     for broker in json.loads(Path(__file__).with_name("brokers.json").read_text(encoding="utf-8"))
 }
-STATUSES = ("Draft", "Sent", "Action needed", "Deleted", "No data held", "Suppressed", "Refused")
+STATUSES = {
+    "Draft": ("draft", "Review your draft and send it when you’re ready."),
+    "Action needed": ("action", "Open the request route and complete the required steps."),
+    "Awaiting email confirmation": ("action", "Check your inbox and follow the broker’s confirmation link."),
+    "Confirmation link failed": ("action", "Ask the broker for a direct link or manual confirmation."),
+    "Sent": ("pending", "The request is with the organisation. Record the outcome when it replies."),
+    "Deleted": ("resolved", "The organisation confirmed it deleted the data covered by this request."),
+    "Suppressed": ("resolved", "The organisation confirmed suppression or an opt-out."),
+    "No data held": ("resolved", "The organisation confirmed it held no matching data."),
+    "Refused": ("refused", "The organisation refused the request."),
+}
+STATUS_GROUPS = {
+    "draft": "Drafts",
+    "action": "Needs your action",
+    "pending": "Awaiting broker reply",
+    "resolved": "Resolved",
+    "refused": "Refused",
+}
 
 
 def page(content):
@@ -57,6 +75,21 @@ button {{background: var(--action)}}
 :focus-visible {{outline: 2px solid var(--link); outline-offset: 2px}}
 article {{border-top: 1px solid var(--line); padding: .8rem 0}}
 a {{color: var(--link); overflow-wrap: anywhere}}
+.summary {{border: 1px solid var(--line); border-radius: .75rem; padding: .75rem 1rem; margin: 1.25rem 0}}
+.summary h2 {{margin: 0}}
+.status-chart {{list-style: none; padding: 0; display: grid; gap: .55rem}}
+.chart-label {{display: flex; justify-content: space-between; gap: .5rem}}
+.chart-track {{height: .4rem; border-radius: .25rem; background: var(--control); border: 1px solid var(--line); overflow: hidden}}
+.chart-fill {{display: block; height: 100%; background: var(--status-color)}}
+.badge {{display: inline-block; border: 1px solid var(--status-color); border-radius: 1rem; padding: .08rem .55rem; font-size: .85rem}}
+.draft {{ --status-color: #697686 }}
+.action {{ --status-color: #a26411 }}
+.pending {{ --status-color: #4279b8 }}
+.resolved {{ --status-color: #27866c }}
+.refused {{ --status-color: #b84c63 }}
+.case-heading {{display: flex; flex-wrap: wrap; align-items: center; gap: .5rem}}
+.case-heading h3 {{margin: 0}}
+.case-status {{margin: .45rem 0}}
 </style>
 </head>
 <body><main><header><img src="./icon.png" alt="" width="48" height="48">
@@ -104,6 +137,27 @@ class Handler(BaseHTTPRequestHandler):
  required pattern="[A-Za-z]{{2}}" maxlength="2" title="Two-letter country code, for example GB"></label>
 <button>Show brokers</button></form>{results}'''
 
+    def summary(self, cases):
+        counts = Counter(case[3] for case in cases)
+        groups = Counter()
+        for status, count in counts.items():
+            groups[STATUSES[status][0]] += count
+        total = len(cases)
+        if not total:
+            return '<section class="summary"><h2>Removal overview</h2><p>No requests tracked yet.</p></section>'
+        rows = []
+        for group, label in STATUS_GROUPS.items():
+            count = groups[group]
+            width = 100 * count / total
+            rows.append(f'''<li class="{group}"><div class="chart-label"><span>{label}</span><strong>{count}</strong></div>
+<div class="chart-track" aria-hidden="true"><span class="chart-fill" style="width: {width:.2f}%"></span></div></li>''')
+        return f'''<section class="summary"><h2>Removal overview</h2>
+<p>{total} tracked {'case' if total == 1 else 'cases'}</p>
+<ul class="status-chart" aria-label="Cases by current stage">{''.join(rows)}</ul>
+<p>Deleted <strong>{counts['Deleted']}</strong> · Suppressed <strong>{counts['Suppressed']}</strong>
+ · No data held <strong>{counts['No data held']}</strong></p>
+<p>Based on the outcomes you record for tracked requests.</p></section>'''
+
     def dashboard(self):
         escape = html.escape
         with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db:
@@ -126,19 +180,24 @@ class Handler(BaseHTTPRequestHandler):
                 action = f'<a href="{escape(request_url)}" target="_blank" rel="noopener noreferrer">Open official request route</a>'
             else:
                 action = f'<a href="{escape(link)}">Open email draft</a>'
-            items.append(f'''<article><strong>{escape(company)}</strong> {escape(email)}
-<p>{action}</p>
+            group, guidance = STATUSES[status]
+            if status == "Confirmation link failed" and request_url == BROKERS["192-uk"]["route"]:
+                action += ' · <a href="https://www.192.com/help/contact/" target="_blank" rel="noopener noreferrer">Contact 192.com</a>'
+            items.append(f'''<article><div class="case-heading"><h3>{escape(company)}</h3>
+<span class="badge {group}">{escape(status)}</span></div>
+<p class="case-status">{escape(guidance)}</p>
+<p>{escape(email)} {action}</p>
 <form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <input type="hidden" name="id" value="{case_id}">
 <label>Status <select name="status">{options}</select></label>
 <button>Save status</button></form></article>''')
-        return f'''{self.directory()}<h2>New removal case</h2>
+        return f'''{self.summary(cases)}<h2>Removal cases</h2>{''.join(items) or '<p>No cases yet.</p>'}
+{self.directory()}<h2>New removal case</h2>
 <p>Use the privacy email address published by the organisation. Review the draft in your mail app before sending.</p>
 <form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <label>Organisation <input name="company" required maxlength="120"></label>
 <label>Privacy email <input name="email" type="email" required maxlength="254"></label>
 <button>Save case</button></form>
-<h2>Removal cases</h2>{''.join(items) or '<p>No cases yet.</p>'}
 <h2>VPN</h2><p>Use the community Tailscale app to advertise an exit node. Approve it in Tailscale and select it on the device you want to route.</p>
 <p><a href="https://github.com/hassio-addons/app-tailscale" target="_blank" rel="noopener noreferrer">Tailscale app setup</a></p>'''
 
