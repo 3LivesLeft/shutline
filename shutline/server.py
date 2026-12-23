@@ -1,10 +1,14 @@
 """Local Home Assistant dashboard for drafting and tracking removal requests."""
 
 import html
+import hashlib
+import imaplib
 import json
 import os
 import pwd
 import secrets
+import re
+import threading
 import smtplib
 import ssl
 import sqlite3
@@ -13,6 +17,9 @@ from contextlib import closing
 from email.errors import HeaderParseError
 from email.headerregistry import Address
 from email.message import EmailMessage
+from email.parser import BytesHeaderParser
+from email.policy import default
+from email.utils import make_msgid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
@@ -118,7 +125,7 @@ def address(value):
     return parsed.addr_spec
 
 
-def send_email(options, recipient, subject, body):
+def send_email(options, recipient, subject, body, message_id=None):
     if not options.get("smtp_enabled") or not options.get("smtp_host"):
         raise ValueError("Enable and configure SMTP in the Shutline app configuration.")
     sender = address(options.get("smtp_sender", ""))
@@ -141,10 +148,101 @@ def send_email(options, recipient, subject, body):
         message["From"] = sender
         message["To"] = recipient
         message["Subject"] = subject
+        if message_id:
+            message["Message-ID"] = message_id
         message.set_content(body)
         connection.send_message(message)
     finally:
         connection.close()
+
+
+REPLY_LOCK = threading.Lock()
+REPLY_HEADERS = "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID IN-REPLY-TO REFERENCES SUBJECT)])"
+
+
+def mailbox_settings(db):
+    row = db.execute("SELECT settings FROM mailbox WHERE id = 1").fetchone()
+    return json.loads(row[0]) if row else {}
+
+
+def save_mailbox(fields):
+    host = fields["imap_host"][0].strip()
+    folder = fields["imap_folder"][0].strip()
+    username = fields["imap_username"][0].strip()
+    port = int(fields["imap_port"][0])
+    password = fields.get("imap_password", [""])[0]
+    if not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", host) or not 1 <= port <= 65535:
+        raise ValueError
+    if not folder or len(folder) > 120 or not folder.isascii() or any(ord(c) < 32 for c in folder):
+        raise ValueError
+    if not username or len(username) > 254:
+        raise ValueError
+    settings = {"host": host, "folder": folder, "username": username, "port": port}
+    with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
+        current = mailbox_settings(db)
+        if not password and all(current.get(key) == settings[key] for key in ("host", "port", "username")):
+            password = current.get("password", "")
+        if not password:
+            raise ValueError
+        settings["password"] = password
+        db.execute("INSERT OR REPLACE INTO mailbox VALUES (1, ?)", (json.dumps(settings),))
+
+
+def sync_replies(check_connection=False):
+    with REPLY_LOCK, closing(sqlite3.connect(DATA / "cases.sqlite3")) as db:
+        settings = mailbox_settings(db)
+        if not settings:
+            return 0
+        known = dict(db.execute(
+            "SELECT message_id, case_id FROM deliveries WHERE message_id IS NOT NULL AND state = 'accepted'"
+        ))
+        if not known and not check_connection:
+            return 0
+        found = []
+        context = ssl.create_default_context()
+        with imaplib.IMAP4_SSL(settings["host"], settings["port"], ssl_context=context, timeout=10) as mailbox:
+            mailbox.login(settings["username"], settings["password"])
+            folder = settings["folder"].replace(chr(92), chr(92) * 2).replace('"', chr(92) + '"')
+            status, _ = mailbox.select(f'"{folder}"', readonly=True)
+            if status != "OK":
+                raise imaplib.IMAP4.error("Could not open the configured folder.")
+            if not known:
+                return 0
+            status, ids = mailbox.uid("search", None, "ALL")
+            if status != "OK":
+                raise imaplib.IMAP4.error("Could not search the configured folder.")
+            recent = ids[0].split()[-100:]
+            if not recent:
+                return 0
+            status, rows = mailbox.uid("fetch", b",".join(recent).decode("ascii"), REPLY_HEADERS)
+            if status != "OK":
+                raise imaplib.IMAP4.error("Could not read reply headers.")
+            parser = BytesHeaderParser(policy=default)
+            for row in rows:
+                if not isinstance(row, tuple) or not isinstance(row[1], bytes):
+                    continue
+                raw = row[1]
+                header = parser.parsebytes(raw)
+                candidates = re.findall(r"<[^<>\s]+>", str(header.get("In-Reply-To", "")))
+                candidates.extend(reversed(re.findall(r"<[^<>\s]+>", str(header.get("References", "")))))
+                case_id = next((known[ref] for ref in candidates if ref in known), None)
+                if case_id is not None:
+                    key = str(header.get("Message-ID") or hashlib.sha256(raw).hexdigest())
+                    found.append((case_id, key, str(header.get("Subject", ""))[:240]))
+        with db:
+            before = db.total_changes
+            db.executemany("INSERT OR IGNORE INTO replies (case_id, message_key, subject) VALUES (?, ?, ?)", found)
+            return db.total_changes - before
+
+
+def poll_replies():
+    while True:
+        threading.Event().wait(900)
+        try:
+            sync_replies()
+        except (imaplib.IMAP4.error, OSError, UnicodeError):
+            # The manual check reports connectivity errors without exposing credentials.
+            continue
 
 
 def page(content):
@@ -318,6 +416,15 @@ class Handler(BaseHTTPRequestHandler):
         smtp = smtp_options()
         with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db:
             profile = read_profile(db)
+            mailbox = mailbox_settings(db)
+            replies = {
+                case_id: (count, subject)
+                for case_id, count, subject in db.execute(
+                    """SELECT r.case_id, COUNT(*), (SELECT subject FROM replies latest
+                       WHERE latest.case_id = r.case_id ORDER BY latest.rowid DESC LIMIT 1)
+                       FROM replies r GROUP BY r.case_id"""
+                )
+            }
             attempts = dict(db.execute("SELECT case_id, state FROM deliveries"))
             cases = db.execute("SELECT id, company, email, status, request_url, broker_id FROM cases ORDER BY id DESC").fetchall()
         selected_case = parse_qs(urlsplit(self.path).query).get("review", [""])[0]
@@ -355,6 +462,11 @@ class Handler(BaseHTTPRequestHandler):
                 review = f'''<details id="preview-{case_id}"{opened}><summary>Review email request</summary>
 <p>To {escape(email)}</p><p>Subject: {SUBJECT}</p>
 {message}{send_control}</details>'''
+            if replies.get(case_id):
+                count, subject = replies[case_id]
+                review += f'<p>{count} matched email repl{"y" if count == 1 else "ies"}. Check your mailbox for the outcome.</p>'
+                if subject:
+                    review += f'<p>Latest reply: {escape(subject)}</p>' 
             group, guidance = STATUSES[status]
             if status == "Confirmation link failed" and request_url == BROKERS["192-uk"]["route"]:
                 action += ' · <a href="https://www.192.com/help/contact/" target="_blank" rel="noopener noreferrer">Contact 192.com</a>'
@@ -378,7 +490,7 @@ class Handler(BaseHTTPRequestHandler):
 <button>Save case</button></form></details></section>
 <section id="directory">{self.directory(profile)}</section>
 </div>
-<section id="settings"><h2>Settings</h2>{self.profile_form(profile)}{self.mail_form(smtp)}
+<section id="settings"><h2>Settings</h2>{self.profile_form(profile)}{self.mail_form(smtp)}{self.reply_form(mailbox)}
 <details class="panel"><summary>VPN</summary>
 <p><a href="https://github.com/hassio-addons/app-tailscale" target="_blank" rel="noopener noreferrer">Set up the Tailscale exit node</a></p></details></section>'''
 
@@ -423,6 +535,24 @@ form.elements.smtp_sender.addEventListener("input", () => {{
 }});
 </script></details>'''
 
+    def reply_form(self, mailbox):
+        escape = html.escape
+        buttons = ""
+        if mailbox:
+            buttons = f'''<form method="post" class="actions"><input type="hidden" name="token" value="{TOKEN}">
+<button name="imap_action" value="check">Check for replies</button>
+<button name="imap_action" value="disconnect">Disconnect mailbox</button></form>'''
+        return f'''<details class="panel"><summary>Reply matching · {"Configured" if mailbox else "Set up"}</summary>
+<p>Choose a dedicated mailbox or folder. Shutline checks the latest 100 message headers every 15 minutes.</p>
+<form method="post"><input type="hidden" name="token" value="{TOKEN}">
+<div class="field-grid">
+<label>IMAP host <input name="imap_host" value="{escape(mailbox.get("host", ""))}" required></label>
+<label>IMAP TLS port <input name="imap_port" type="number" min="1" max="65535" value="{mailbox.get("port", 993)}" required></label>
+<label>Mailbox username <input name="imap_username" value="{escape(mailbox.get("username", ""))}" required></label>
+<label>Folder <input name="imap_folder" value="{escape(mailbox.get("folder", "INBOX"))}" required></label>
+<label>App password <input name="imap_password" type="password" autocomplete="new-password"></label>
+</div><button name="imap_action" value="save">Save reply settings</button></form>{buttons}</details>'''
+
     def do_GET(self):
         if not self.authorised():
             return
@@ -460,14 +590,16 @@ form.elements.smtp_sender.addEventListener("input", () => {{
             ).fetchone():
                 self.render('<p>Another request to this broker has already been sent or attempted.</p><p><a href="./#requests">Return to cases</a></p>', 409)
                 return
+            message_id = make_msgid(domain=address(options["smtp_sender"]).rsplit("@", 1)[1])
             claim = db.execute(
-                "INSERT OR IGNORE INTO deliveries (case_id, state) VALUES (?, 'review')", (case_id,)
+                "INSERT OR IGNORE INTO deliveries (case_id, state, message_id) VALUES (?, 'review', ?)",
+                (case_id, message_id),
             )
             if not claim.rowcount:
                 self.render('<p>An SMTP attempt already exists for this case. Check your provider before sending again.</p>', 409)
                 return
         try:
-            send_email(options, recipient, SUBJECT, body)
+            send_email(options, recipient, SUBJECT, body, message_id)
         except (smtplib.SMTPRecipientsRefused, smtplib.SMTPAuthenticationError,
                 smtplib.SMTPSenderRefused, smtplib.SMTPConnectError, smtplib.SMTPDataError):
             with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
@@ -489,6 +621,21 @@ form.elements.smtp_sender.addEventListener("input", () => {{
             fields = parse_qs(self.rfile.read(length).decode(), max_num_fields=12)
             if not secrets.compare_digest(fields["token"][0].encode(), TOKEN.encode()):
                 self.send_error(403)
+                return
+            if "imap_action" in fields:
+                action = fields["imap_action"][0]
+                if action == "save":
+                    save_mailbox(fields)
+                elif action == "disconnect":
+                    with REPLY_LOCK, closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
+                        db.execute("DELETE FROM mailbox")
+                elif action == "check":
+                    count = sync_replies(check_connection=True)
+                    self.render(f'<p>Found {count} new matched replies.</p><p><a href="./#requests">Return to requests</a></p>')
+                    return
+                else:
+                    raise ValueError
+                self.redirect("#settings")
                 return
             if "mail_action" in fields:
                 action = fields["mail_action"][0]
@@ -557,7 +704,13 @@ form.elements.smtp_sender.addEventListener("input", () => {{
         except (HeaderParseError, KeyError, ValueError):
             self.render('<p>Check the submitted details and return to the dashboard.</p>', 400)
             return
-        except (OSError, smtplib.SMTPException):
+        except (imaplib.IMAP4.error, UnicodeError):
+            self.render('<p>Could not check the mailbox. Verify the IMAP settings and folder.</p><p><a href="./#settings">Return to settings</a></p>', 502)
+            return
+        except OSError:
+            if "imap_action" in fields:
+                self.render('<p>Could not reach the IMAP server. Check the host and TLS port.</p><p><a href="./#settings">Return to settings</a></p>', 502)
+                return
             self.render('<p>SMTP delivery failed or could not be confirmed. Check the configuration and delivery status.</p><p><a href="./">Return to Shutline</a></p>', 502)
             return
         self.redirect(destination)
@@ -577,6 +730,13 @@ def initialise_database():
             status TEXT NOT NULL DEFAULT 'Draft'
         )""")
         db.execute("CREATE TABLE IF NOT EXISTS deliveries (case_id INTEGER PRIMARY KEY, state TEXT NOT NULL)")
+        if "message_id" not in {col[1] for col in db.execute("PRAGMA table_info(deliveries)")}:
+            db.execute("ALTER TABLE deliveries ADD COLUMN message_id TEXT")
+        db.execute("CREATE TABLE IF NOT EXISTS mailbox (id INTEGER PRIMARY KEY CHECK (id = 1), settings TEXT NOT NULL)")
+        db.execute("""CREATE TABLE IF NOT EXISTS replies (
+            case_id INTEGER NOT NULL, message_key TEXT NOT NULL, subject TEXT NOT NULL,
+            PRIMARY KEY (case_id, message_key)
+        )""")
         db.execute("CREATE TABLE IF NOT EXISTS mail_settings (id INTEGER PRIMARY KEY CHECK (id = 1), settings TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS profile (id INTEGER PRIMARY KEY CHECK (id = 1), details TEXT NOT NULL)")
         columns = {column[1] for column in db.execute("PRAGMA table_info(cases)")}
@@ -598,6 +758,7 @@ def main():
     os.setgid(account.pw_gid)
     os.setuid(account.pw_uid)
     initialise_database()
+    threading.Thread(target=poll_replies, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8099), Handler).serve_forever()
 
 

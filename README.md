@@ -18,10 +18,16 @@ Open Shutline and go to **Settings → Email sending**. Choose Gmail or iCloud M
 
 For a manually added email case, open **Review and send by SMTP**, check the sender and recipient, and edit the message before choosing **Send this request**. A case moves to **Sent** when your SMTP provider accepts the message. A delivery whose result is uncertain is flagged for review to prevent repeated sends. Web forms and email confirmation links remain manual.
 
+## Match replies
+
+In **Settings → Reply matching**, enter the IMAP TLS settings for a dedicated mailbox or folder. Shutline checks up to the latest 100 message headers every 15 minutes. **Check for replies** runs the same check on demand. The mailbox is opened read-only. Shutline matches reply headers to the Message-ID it added to an outgoing SMTP request and records the subject. You still confirm the outcome manually.
+
+This applies to SMTP requests sent from 0.5.0 onwards. To test without contacting a broker, add a manual case addressed to a second mailbox you control, send it via Shutline, and reply to the original thread.
+
 ## VPN setup
 
 Install or reuse the [community Tailscale app](https://github.com/hassio-addons/app-tailscale). Enable `advertise_exit_node`, approve the advertised exit node in the Tailscale admin console, and select it in Tailscale on the phone, tablet or computer whose public internet traffic you want to route. The home connection becomes the point where that device's traffic exits to the internet.
 
 ## Next slice
 
-Expand the verified directory as official routes are checked. A background queue, reply matching and public listing checks can follow after the SMTP workflow has been tested with real providers.
+Expand the verified directory as official routes are checked. A background send queue, outcome recognition and public listing checks can follow after the SMTP workflow has been tested with real providers.
