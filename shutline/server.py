@@ -483,8 +483,17 @@ class Handler(BaseHTTPRequestHandler):
 <input type="hidden" name="id" value="{case_id}">
 <div class="actions"><label>Status <select name="status">{options}</select></label>
 <button>Save status</button></div></form></article>''')
+        query = parse_qs(urlsplit(self.path).query)
+        check_result = query.get("reply_check", [""])[0]
+        notice = ""
+        if re.fullmatch(r"[0-9]{1,3}", check_result):
+            count = int(check_result)
+            notice = f'<p role="status">Found {count} new matched {"reply" if count == 1 else "replies"}.</p>'
+        reply_panel = self.replies_panel(mailbox, smtp, cases, replies, notice)
+        show_replies_first = bool(notice)
         return f'''<nav aria-label="Shutline sections"><a href="#requests">Requests</a>
 <a href="#directory">Broker directory</a><a href="#replies">Replies</a><a href="#settings">Settings</a></nav>
+{reply_panel if show_replies_first else ""}
 {self.summary(cases)}
 <div class="dashboard-grid">
 <section id="requests"><h2>Removal cases</h2>{''.join(items) or '<p class="panel">No cases yet.</p>'}
@@ -495,12 +504,12 @@ class Handler(BaseHTTPRequestHandler):
 <button>Save case</button></form></details></section>
 <section id="directory">{self.directory(profile)}</section>
 </div>
-{self.replies_panel(mailbox, smtp, cases, replies)}
+{"" if show_replies_first else reply_panel}
 <section id="settings"><h2>Settings</h2>{self.profile_form(profile)}{self.mail_form(smtp)}{self.reply_form(mailbox)}
 <details class="panel"><summary>VPN</summary>
 <p><a href="https://github.com/hassio-addons/app-tailscale" target="_blank" rel="noopener noreferrer">Set up the Tailscale exit node</a></p></details></section>'''
 
-    def replies_panel(self, mailbox, smtp, cases, replies):
+    def replies_panel(self, mailbox, smtp, cases, replies, notice):
         escape = html.escape
         items = "".join(
             f'<li><a href="#case-{case[0]}">{escape(case[1])}</a> · {replies[case[0]][0]} '
@@ -521,7 +530,7 @@ class Handler(BaseHTTPRequestHandler):
 <form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <label>Second email address <input type="email" name="reply_test_recipient" required maxlength="254"></label>
 <button>Prepare reply test</button></form></details>'''
-        return f'''<section id="replies" class="panel"><h2>Replies</h2>{result}{check}{test}</section>'''
+        return f'''<section id="replies" class="panel"><h2>Replies</h2>{notice}{result}{check}{test}</section>'''
 
     def mail_form(self, smtp):
         escape = html.escape
@@ -680,7 +689,7 @@ form.elements.smtp_sender.addEventListener("input", () => {{
                         db.execute("DELETE FROM mailbox")
                 elif action == "check":
                     count = sync_replies(check_connection=True)
-                    self.render(f'<p>Found {count} new matched replies.</p><p><a href="./#replies">View Replies</a></p>')
+                    self.redirect(f"?reply_check={count}")
                     return
                 else:
                     raise ValueError
