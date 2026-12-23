@@ -2,7 +2,9 @@
   {
     "id": "192-uk",
     "name": "192.com",
-    "regions": ["GB"],
+    "regions": [
+      "GB"
+    ],
     "listing_type": "Public people-search listings",
     "guidance": "Check that the listing matches you. Submit the removal form and confirm via the link in the email from 192.com.",
     "route": "https://www.192.com/c01/new-request/",
@@ -12,11 +14,15 @@
   {
     "id": "experian-marketing-uk",
     "name": "Experian Marketing Services",
-    "regions": ["GB"],
+    "regions": [
+      "GB"
+    ],
     "listing_type": "Private marketing data",
     "guidance": "Use Experian’s direct marketing opt-out instructions. This route covers marketing data and associated profiling.",
     "route": "https://www.experian.co.uk/privacy/consumer-information-portal/data-rights/your-rights/",
     "source": "https://www.experian.co.uk/privacy/consumer-information-portal/opt-out-options/",
-    "checked": "2026-12-23"
+    "checked": "2026-12-23",
+    "email": "customerservices@uk.experian.com",
+    "email_template": "Hello,\n\nI object to Experian Marketing Services using my personal data for direct marketing and associated profiling. Please register my details on your marketing suppression file and confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\n\nThank you."
   }
 ]

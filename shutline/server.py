@@ -52,6 +52,26 @@ STATUS_GROUPS = {
 }
 
 
+PROFILE_FIELDS = ("first_name", "last_name", "email", "region")
+
+
+def read_profile(db):
+    row = db.execute("SELECT details FROM profile WHERE id = 1").fetchone()
+    return json.loads(row[0]) if row else {}
+
+
+def save_profile(db, fields):
+    profile = {key: fields[key][0].strip() for key in PROFILE_FIELDS}
+    if any(not value or len(value) > 254 or any(ord(c) < 32 for c in value) for value in profile.values()):
+        raise ValueError
+    profile["email"] = address(profile["email"])
+    region = profile["region"].upper()
+    if len(region) != 2 or not region.isascii() or not region.isalpha():
+        raise ValueError
+    profile["region"] = region
+    db.execute("INSERT OR REPLACE INTO profile (id, details) VALUES (1, ?)", (json.dumps(profile),))
+
+
 def smtp_options():
     return SMTP_OPTIONS
 
@@ -168,13 +188,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def directory(self):
+    def directory(self, profile):
         escape = html.escape
-        region = parse_qs(urlsplit(self.path).query).get("region", ["GB"])[0].upper()
+        region = parse_qs(urlsplit(self.path).query).get("region", [profile.get("region", "GB")])[0].upper()
         cards = []
         for broker in BROKERS.values():
             if region not in broker["regions"]:
                 continue
+            email_action = ""
+            if broker.get("email"):
+                if profile.get("region") in broker["regions"]:
+                    email_action = '<button name="prepare_email" value="yes">Prepare email request</button>'
+                else:
+                    email_action = "<p>Save a profile for this country to prepare an email request.</p>"
             cards.append(f'''<article><strong>{escape(broker["name"])}</strong>
 <p>{escape(broker["listing_type"])} · {escape(broker["guidance"])}</p>
 <p><a href="{escape(broker["route"])}" target="_blank" rel="noopener noreferrer">Open official request route</a>
@@ -182,7 +208,7 @@ class Handler(BaseHTTPRequestHandler):
  · Checked {escape(broker["checked"])}</p>
 <form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <input type="hidden" name="broker" value="{escape(broker["id"])}">
-<button>Track this request</button></form></article>''')
+<button>Track form request</button>{email_action}</form></article>''')
         results = "".join(cards) or "<p>No verified entries for this country yet. You can add a case manually below.</p>"
         return f'''<h2>Broker directory</h2>
 <form method="get"><label>Country code <input name="region" value="{escape(region)}"
@@ -210,16 +236,43 @@ class Handler(BaseHTTPRequestHandler):
  · No data held <strong>{counts['No data held']}</strong></p>
 <p>Based on the outcomes you record for tracked requests.</p></section>'''
 
+    def profile_form(self, profile):
+        escape = html.escape
+        fields = (
+            ("first_name", "First name", "text", "given-name", 254),
+            ("last_name", "Last name", "text", "family-name", 254),
+            ("email", "Email", "email", "email", 254),
+            ("region", "Country code (e.g. GB)", "text", "country", 2),
+        )
+        inputs = "".join(
+            f'<label>{label} <input name="{key}" type="{kind}" autocomplete="{autocomplete}" '
+            f'value="{escape(profile.get(key, ""))}" maxlength="{length}" required></label>'
+            for key, label, kind, autocomplete, length in fields
+        )
+        clear = ""
+        if profile:
+            clear = f'''<form method="post"><input type="hidden" name="token" value="{TOKEN}">
+<button name="profile_action" value="clear">Clear saved profile</button></form>'''
+        return f'''<details><summary>Removal profile</summary>
+<p>Saved on this Home Assistant device. Review which details appear in each draft before sending.</p>
+<form method="post"><input type="hidden" name="token" value="{TOKEN}">
+{inputs}<button name="profile_action" value="save">Save profile</button></form>{clear}</details>'''
+
     def dashboard(self):
         escape = html.escape
         smtp = smtp_options()
         with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db:
+            profile = read_profile(db)
             attempts = dict(db.execute("SELECT case_id, state FROM deliveries"))
-            cases = db.execute("SELECT id, company, email, status, request_url FROM cases ORDER BY id DESC").fetchall()
+            cases = db.execute("SELECT id, company, email, status, request_url, broker_id FROM cases ORDER BY id DESC").fetchall()
         items = []
-        for case_id, company, email, status, request_url in cases:
+        for case_id, company, email, status, request_url, broker_id in cases:
+            broker = BROKERS.get(broker_id, {})
+            request_body = REQUEST_BODY
+            if profile and broker.get("email_template") and profile.get("region") in broker["regions"]:
+                request_body = broker["email_template"].format_map(profile)
             link = "mailto:" + quote(email, safe="@") + "?" + urlencode(
-                {"subject": SUBJECT, "body": REQUEST_BODY}, quote_via=quote
+                {"subject": SUBJECT, "body": request_body}, quote_via=quote
             )
             options = "".join(
                 f'<option{" selected" if value == status else ""}>{value}</option>' for value in STATUSES
@@ -239,7 +292,7 @@ class Handler(BaseHTTPRequestHandler):
 <p>Subject: {SUBJECT}</p>
 <form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <input type="hidden" name="send_case" value="{case_id}">
-<label>Message <textarea name="body" required maxlength="2000">{escape(REQUEST_BODY)}</textarea></label>
+<label>Message <textarea name="body" required maxlength="2000">{escape(request_body)}</textarea></label>
 <button>Send this request</button></form></details>'''
             group, guidance = STATUSES[status]
             if status == "Confirmation link failed" and request_url == BROKERS["192-uk"]["route"]:
@@ -256,8 +309,8 @@ class Handler(BaseHTTPRequestHandler):
         if smtp.get("smtp_enabled"):
             test = f'''<form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <button name="test_smtp" value="yes">Send test email to {escape(smtp.get("smtp_sender", ""))}</button></form>'''
-        return f'''{self.summary(cases)}<h2>Removal cases</h2>{''.join(items) or '<p>No cases yet.</p>'}
-{self.directory()}<h2>New removal case</h2>
+        return f'''{self.summary(cases)}{self.profile_form(profile)}<h2>Removal cases</h2>{''.join(items) or '<p>No cases yet.</p>'}
+{self.directory(profile)}<h2>New removal case</h2>
 <p>Use the privacy email address published by the organisation. Review the draft in your mail app before sending.</p>
 <form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <label>Organisation <input name="company" required maxlength="120"></label>
@@ -321,7 +374,7 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 24576:
                 raise ValueError
-            fields = parse_qs(self.rfile.read(length).decode(), max_num_fields=5)
+            fields = parse_qs(self.rfile.read(length).decode(), max_num_fields=8)
             if not secrets.compare_digest(fields["token"][0].encode(), TOKEN.encode()):
                 self.send_error(403)
                 return
@@ -334,17 +387,34 @@ class Handler(BaseHTTPRequestHandler):
                 self.deliver_case(int(fields["send_case"][0]), fields["body"][0])
                 return
             with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
-                if "id" in fields:
+                if "profile_action" in fields:
+                    action = fields["profile_action"][0]
+                    if action == "save":
+                        save_profile(db, fields)
+                    elif action == "clear":
+                        db.execute("DELETE FROM profile WHERE id = 1")
+                    else:
+                        raise ValueError
+                elif "id" in fields:
                     status = fields["status"][0]
                     if status not in STATUSES:
                         raise ValueError
                     db.execute("UPDATE cases SET status = ? WHERE id = ?", (status, int(fields["id"][0])))
                 elif "broker" in fields:
                     broker = BROKERS[fields["broker"][0]]
-                    db.execute(
-                        "INSERT INTO cases (company, email, status, request_url) VALUES (?, '', ?, ?)",
-                        (broker["name"], "Action needed", broker["route"]),
-                    )
+                    if "prepare_email" in fields:
+                        profile = read_profile(db)
+                        if not broker.get("email") or profile.get("region") not in broker["regions"]:
+                            raise ValueError
+                        db.execute(
+                            "INSERT INTO cases (company, email, broker_id) VALUES (?, ?, ?)",
+                            (broker["name"], address(broker["email"]), broker["id"]),
+                        )
+                    else:
+                        db.execute(
+                            "INSERT INTO cases (company, email, status, request_url) VALUES (?, '', ?, ?)",
+                            (broker["name"], "Action needed", broker["route"]),
+                        )
                 else:
                     company = fields["company"][0].strip()
                     email = fields["email"][0].strip()
@@ -375,9 +445,12 @@ def initialise_database():
             status TEXT NOT NULL DEFAULT 'Draft'
         )""")
         db.execute("CREATE TABLE IF NOT EXISTS deliveries (case_id INTEGER PRIMARY KEY, state TEXT NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS profile (id INTEGER PRIMARY KEY CHECK (id = 1), details TEXT NOT NULL)")
         columns = {column[1] for column in db.execute("PRAGMA table_info(cases)")}
         if "request_url" not in columns:
             db.execute("ALTER TABLE cases ADD COLUMN request_url TEXT")
+        if "broker_id" not in columns:
+            db.execute("ALTER TABLE cases ADD COLUMN broker_id TEXT")
 
 
 def main():
