@@ -107,6 +107,7 @@ Install or reuse the [community Tailscale app](https://github.com/hassio-addons/
 
 `site/` is the one-page website for [shutline.net](https://shutline.net/). It is plain HTML and CSS with no build step. To preview it, run `python3 -m http.server -d site`. When `brokers.json` changes, update the broker list in `site/index.html` too.
 
+- **Cloudflare Workers:** connect this repository, leave the build command empty and keep the deploy command `npx wrangler deploy`. `wrangler.jsonc` points it at `site`.
 - **Cloudflare Pages:** connect this repository, leave the build command empty and set the output directory to `site`.
 - **GitHub Pages:** choose **GitHub Actions** under **Settings → Pages**, then run the **Website** workflow.
 
