@@ -9,7 +9,9 @@
     "guidance": "Check that the listing matches you. Submit the removal form and confirm via the link in the email from 192.com.",
     "route": "https://www.192.com/c01/new-request/",
     "source": "https://www.192.com/info/privacy-policy/",
-    "checked": "2026-12-23"
+    "checked": "2026-12-23",
+    "relevance": "A UK people-search site. Consider removal if you find a listing that matches you.",
+    "form_fields": "First name, surname, postcode and email. Telephone is optional."
   },
   {
     "id": "experian-marketing-uk",
@@ -23,6 +25,37 @@
     "source": "https://www.experian.co.uk/privacy/consumer-information-portal/opt-out-options/",
     "checked": "2026-12-23",
     "email": "customerservices@uk.experian.com",
-    "email_template": "Hello,\n\nI object to Experian Marketing Services using my personal data for direct marketing and associated profiling. Please register my details on your marketing suppression file and confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\n\nThank you."
+    "email_template": "Hello,\n\nI object to Experian Marketing Services using my personal data for direct marketing and associated profiling. Please register my details on your marketing suppression file and confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\n\nThank you.",
+    "relevance": "Experian offers a UK opt-out for its marketing data and associated profiling."
+  },
+  {
+    "id": "cognism-uk",
+    "name": "Cognism",
+    "regions": [
+      "GB"
+    ],
+    "listing_type": "Professional contact data",
+    "relevance": "Cognism collects business contact data. Consider this route if you want to opt out of its business contact database.",
+    "guidance": "Use the privacy team’s email or Cognism’s Privacy Center. They may need additional details to locate your record.",
+    "route": "https://www.cognism.com/privacy-center",
+    "source": "https://www.cognism.com/en/privacy-policy",
+    "checked": "2026-12-25",
+    "email": "privacy@cognism.com",
+    "email_template": "Hello,\n\nPlease check whether you hold a profile about me in your business contact database. If you do, I object to its use for direct marketing and request that you remove it from your platform and suppress it from future publication. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\n\nThank you."
+  },
+  {
+    "id": "databroker-uk",
+    "name": "Databroker",
+    "regions": [
+      "GB"
+    ],
+    "listing_type": "Marketing contact data",
+    "relevance": "Databroker supplies marketing lists and publishes a route for people whose details might have been brokered by them.",
+    "guidance": "Email the compliance team listed in the FAQ. It may ask for more details to check whether it supplied your data.",
+    "route": "https://www.data-broker.co.uk/frequently-asked-questions/",
+    "source": "https://www.data-broker.co.uk/frequently-asked-questions/",
+    "checked": "2026-12-25",
+    "email": "compliance@data-broker.co.uk",
+    "email_template": "Hello,\n\nPlease check whether you hold or have supplied my contact details. I object to use of my details for direct marketing and request that you suppress them from future marketing lists where applicable. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\n\nThank you."
   }
 ]

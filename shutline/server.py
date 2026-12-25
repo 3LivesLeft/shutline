@@ -346,9 +346,51 @@ class Handler(BaseHTTPRequestHandler):
 <div class="actions"><button>Track form request</button>{email_action}</div></form></article>''')
         results = "".join(cards) or "<p>No verified entries for this country yet. You can add a case manually below.</p>"
         return f'''<h2>Broker directory</h2>
+<p><a href="?view=batch">Preview requests for your country</a></p>
 <form method="get"><label>Country code <input name="region" value="{escape(region)}"
  required pattern="[A-Za-z]{{2}}" maxlength="2" title="Two-letter country code, for example GB"></label>
 <button>Show brokers</button></form>{results}'''
+
+    def batch_preview(self, profile, smtp, cases):
+        escape = html.escape
+        if not profile:
+            return '<section class="panel"><h2>Batch preview</h2><p><a href="./#profile-settings">Save your removal profile</a> to preview requests.</p></section>'
+        existing = {}
+        for case_id, _, _, status, _, broker_id, _ in reversed(cases):
+            if broker_id and status != "Archived":
+                existing[broker_id] = (case_id, status)
+        cards = []
+        sender = smtp.get("smtp_sender", "") if smtp.get("smtp_enabled") else ""
+        for broker in BROKERS.values():
+            if profile["region"] not in broker["regions"]:
+                continue
+            if broker.get("email"):
+                body = escape(broker["email_template"].format_map(profile))
+                from_line = f'<p><strong>SMTP sender</strong> {escape(sender)}</p>' if sender else ""
+                case = existing.get(broker["id"])
+                if case:
+                    action = f'<p><a href="./#case-{case[0]}">Open existing case</a> · {escape(case[1])}</p>'
+                else:
+                    action = f'''<form method="post"><input type="hidden" name="token" value="{TOKEN}">
+<input type="hidden" name="broker" value="{escape(broker["id"])}">
+<button name="prepare_email" value="yes">Prepare email draft</button></form>'''
+                route = f'''<p><strong>Email recipient</strong> {escape(broker["email"])}</p>
+{from_line}<p><strong>Subject</strong> {escape(SUBJECT)}</p>
+<details><summary>See exact message and personal details</summary>
+<label>Draft message <textarea readonly>{body}</textarea></label></details>{action}'''
+            else:
+                form_fields = escape(broker.get("form_fields", "See the official request page for required fields."))
+                route = f'''<p><strong>Manual form</strong> · {form_fields}</p>
+<p><a href="{escape(broker["route"])}" target="_blank" rel="noopener noreferrer">Open official form</a></p>'''
+            cards.append(f'''<article><h3>{escape(broker["name"])}</h3>
+<p>{escape(broker.get("relevance", broker["guidance"]))}</p>{route}
+<p><a href="{escape(broker["source"])}" target="_blank" rel="noopener noreferrer">Official source</a>
+ · Checked {escape(broker["checked"])}</p></article>''')
+        entries = "".join(cards) or "<p>No verified routes for your country yet.</p>"
+        return f'''<section><h2>Batch preview · {escape(profile["region"])}</h2>
+<p>These routes are relevant to your country. A directory entry is not evidence the organisation has your data.
+Opening this preview does not create or send requests.</p>
+<p><a href="./#directory">Back to broker directory</a></p>{entries}</section>'''
 
     def summary(self, cases):
         counts = Counter(case[3] for case in cases if case[3] != "Archived" and not case[6])
@@ -411,6 +453,8 @@ class Handler(BaseHTTPRequestHandler):
             attempts = dict(db.execute("SELECT case_id, state FROM deliveries"))
             cases = db.execute("SELECT id, company, email, status, request_url, broker_id, is_test FROM cases ORDER BY id DESC").fetchall()
         selected_case = parse_qs(urlsplit(self.path).query).get("review", [""])[0]
+        if parse_qs(urlsplit(self.path).query).get("view") == ["batch"]:
+            return self.batch_preview(profile, smtp, cases)
         items = []
         for case_id, company, email, status, request_url, broker_id, is_test in cases:
             broker = BROKERS.get(broker_id, {})
