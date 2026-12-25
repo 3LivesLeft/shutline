@@ -88,6 +88,13 @@ Install or reuse the [community Tailscale app](https://github.com/hassio-addons/
 | `store.py` | Database, event history and upgrades |
 | `directory.py`, `brokers.json`, `countries.json` | Brokers and messages |
 
+## Website
+
+`site/` is the one-page website for [shutline.net](https://shutline.net/). It is plain HTML and CSS with no build step. To preview it, run `python3 -m http.server -d site`. When `brokers.json` changes, update the broker list in `site/index.html` too.
+
+- **Cloudflare Pages:** connect this repository, leave the build command empty and set the output directory to `site`.
+- **GitHub Pages:** choose **GitHub Actions** under **Settings → Pages**, then run the **Website** workflow.
+
 ## Run the tests
 
 `python3 -m unittest discover -s tests` needs only the Python standard library and sends no email.
