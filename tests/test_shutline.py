@@ -799,6 +799,12 @@ class FirstRun(V080):
         self.addCleanup(web.shutdown)
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         base = f"http://127.0.0.1:{web.server_port}/api/hassio_ingress/abc/"
+        styles = (Path(server.__file__).with_name("app.css")).read_text(encoding="utf-8")
+        copied = (Path(server.__file__).with_name("Dockerfile")).read_text(encoding="utf-8")
+        for font in re.findall(r"url\(\./([^)]+)\)", styles):
+            self.assertIn(font, copied)
+            with opener.open(base + font) as response:
+                self.assertEqual(response.headers["Content-Type"], "font/woff2")
         with opener.open(base + "app.css") as response:
             self.assertNotIn(b"http", response.read())
         with opener.open(base) as response:  # Redirects stay inside the Ingress path.

@@ -30,8 +30,8 @@ def bars(rows):
     top = max([value for _, value, _ in rows] + [1])
     items = "".join(
         f'<li><span>{html.escape(name)}</span><strong>{value}</strong>'
-        f'<svg width="100%" height="10" aria-hidden="true"><rect class="bar-track" width="100%" height="10" rx="4"/>'
-        f'<rect class="{style}" width="{100 * value / top:.1f}%" height="10" rx="4"/></svg></li>'
+        f'<svg width="100%" height="10" aria-hidden="true"><rect class="bar-track" width="100%" height="10"/>'
+        f'<rect class="{style}" width="{100 * value / top:.1f}%" height="10"/></svg></li>'
         for name, value, style in rows
     )
     return f'<ul class="bars">{items}</ul>'

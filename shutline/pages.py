@@ -31,6 +31,8 @@ ICONS = {
     "form": '<path d="M6 3h9l4 4v14H6zM9.5 11h6M9.5 15h6"/>', "pause": '<path d="M9 6v12M15 6v12"/>',
     "play": '<path d="M8 5.5v13l10-6.5z"/>', "out": '<path d="M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9"/>',
 }
+# The two slats from the icon, drawn in the text colour.
+LOGO = '<svg class="logo" viewBox="50 74 156 108" width="35" height="24" aria-hidden="true"><path d="M83 74h122l-36 46H50zM87 136h118v46H51z"/></svg>'
 MESSAGES = {
     "saved": "Your details are saved.", "started": "Approved. Your requests are being sent in the background.",
     "approved": "Approved. Your new requests will be sent in the background.", "choices": "Your choices are saved.",
@@ -112,7 +114,8 @@ def document(name, body, live=""):
     return f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light dark"><title>{e(name)} · Shutline</title>
+<meta name="color-scheme" content="light dark"><meta name="theme-color" content="#66fbb5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#01052e" media="(prefers-color-scheme: dark)"><title>{e(name)} · Shutline</title>
 <link rel="icon" href="./icon.png"><link rel="stylesheet" href="./app.css"><script src="./app.js" defer></script></head>
 <body{f' data-live="{live}"' if live else ""}><a class="skip" href="#main">Skip to content</a>{body}</body></html>'''
 
@@ -123,13 +126,13 @@ def shell(section, name, content, query=None, live=""):
             f'<a href="{url}"{" aria-current=page" if label == section else ""}>{icon(symbol, size) if size else ""}{label}</a>'
             for label, symbol, url in (("Home", "home", "./"), ("Brokers", "list", "./brokers"), ("Settings", "gear", "./settings"))
         )
-    return document(name, f'''<header class="top"><img src="./icon.png" alt="" width="30" height="30"><span>Shutline</span>
+    return document(name, f'''<header class="top">{LOGO}<span>Shutline</span>
 <nav class="wide-only" aria-label="Main">{tabs(0)}</nav></header>
 <main id="main">{notice(query or {})}{content}</main><nav class="tabbar" aria-label="Main">{tabs(24)}</nav>''', live)
 
 
 def simple(name, text, url="./", label="Go to Home"):
-    return document(name, f'''<header class="top"><img src="./icon.png" alt="" width="30" height="30"><span>Shutline</span></header>
+    return document(name, f'''<header class="top">{LOGO}<span>Shutline</span></header>
 <main id="main">{title(e(name), e(text))}<a class="button primary" href="{url}">{e(label)}</a></main>''')
 
 
@@ -143,7 +146,7 @@ def setup_page(number, name, content, query):
         f'<li class="{"now" if index == number else "past" if index < number else ""}"{" aria-current=step" if index == number else ""}>{label}</li>'
         for index, label in enumerate(("Your details", "Connect email", "Review"), 1)
     )
-    return document(name, f'''<header class="top"><img src="./icon.png" alt="" width="30" height="30"><span>Shutline</span>
+    return document(name, f'''<header class="top">{LOGO}<span>Shutline</span>
 <span class="step">Step {number} of 3</span></header><nav aria-label="Setup progress"><ol class="steps">{steps}</ol></nav>
 <main id="main" class="{"" if number == 3 else "slim"}">{notice(query)}{content}</main>''')
 
