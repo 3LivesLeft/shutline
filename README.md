@@ -15,6 +15,8 @@
 
 Shutline asks data brokers to remove your personal data. Enter your details once, connect your email and press start. Shutline sends the requests from your own address, reads the replies, records the outcomes and follows up. It asks you only for what it can't do.
 
+See screenshots and how it works at **[shutline.net](https://shutline.net/)**.
+
 Shutline is free and open source under the [MIT licence](LICENSE), and [contributions are welcome](CONTRIBUTING.md).
 
 Your data stays in the app's private folder on your Home Assistant device. Shutline contacts only your email provider. It has no account, analytics or outside assets.
