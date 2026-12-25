@@ -115,6 +115,9 @@ def initialise():
                at TEXT, detail TEXT)""",
             """CREATE TABLE IF NOT EXISTS approvals (case_id INTEGER PRIMARY KEY, sender TEXT NOT NULL,
                recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, approved_at TEXT)""",
+            # One row per request, so a second reminder is never sent.
+            """CREATE TABLE IF NOT EXISTS reminders (case_id INTEGER PRIMARY KEY, state TEXT NOT NULL, sender TEXT NOT NULL,
+               recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, approved_at TEXT NOT NULL, message_id TEXT)""",
             "CREATE TABLE IF NOT EXISTS skipped_brokers (broker_id TEXT PRIMARY KEY)",
             "CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
         ):

@@ -28,6 +28,7 @@ Open Shutline and follow the three steps. You can stop and carry on later.
 - **Never sends twice.** If your provider stops responding halfway through, Shutline asks you to check your Sent folder. It does not try again.
 - **Waits when it should.** **Pause** holds every unsent email. If your provider rejects the password, emails wait until you reconnect.
 - **Checks for replies every 15 minutes.** The mailbox is opened read-only. Replies are matched to the requests Shutline sent.
+- **Notices late answers.** After 30 days without an answer, Shutline suggests a reminder in the same email thread. You see the exact text and approve it. Each request gets one reminder at most. Two weeks later you can keep waiting, use the official page or stop waiting.
 - **Leaves personal steps to you.** Forms, ID checks and confirmation links appear under **Needs you** with the official link.
 
 Being in the directory doesn't mean a broker holds your data.

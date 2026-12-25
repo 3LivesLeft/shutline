@@ -17,6 +17,10 @@ from store import DONE, address
 
 TOKEN = secrets.token_urlsafe()
 RETRY = timedelta(minutes=15)
+REPLY_DAYS, EXTRA_DAYS = 30, 14  # How long to wait for a first reply, and after a reminder or "two more weeks".
+FRESH = timedelta(days=2)  # Shutline only says that nobody replied if it has looked this recently.
+# Events that start the wait for an answer. An acknowledgement does not start it again.
+WAIT_EVENTS = ("sent", "sent_checked", "form_sent", "confirmed", "you_replied")
 # Reply outcomes and the status each one suggests. An acknowledgement leaves the status alone.
 OUTCOMES = {
     "acknowledged": ("They received your request", None),
@@ -28,7 +32,7 @@ OUTCOMES = {
 }
 STATUSES = (
     "Draft", "Action needed", "Awaiting email confirmation", "Confirmation link failed", "Queued",
-    "Delivery needs review", "Sent", "Deleted", "Suppressed", "No data held", "Refused", "Archived",
+    "Delivery needs review", "Sent", "Deleted", "Suppressed", "No data held", "Refused", "No reply", "Archived",
 )
 ACTION_STATUSES = ("Action needed", "Awaiting email confirmation", "Confirmation link failed", "Delivery needs review")
 
@@ -143,6 +147,10 @@ def hold_changed(db, details_changed=False):
         reason = changed_reason(db, case_id, sender, recipient, body)
         if reason or details_changed:
             hold(db, case_id, reason or "details")
+    for case_id, *approved in db.execute("SELECT case_id, sender, recipient, subject, body FROM reminders WHERE state = 'queued'").fetchall():
+        if details_changed or tuple(approved) != reminder(db, case_id):
+            db.execute("DELETE FROM reminders WHERE case_id = ?", (case_id,))
+            store.log(db, "reminder_held", case_id)
 
 
 def save_details(fields):
@@ -193,15 +201,20 @@ def drain_one():
         hold_changed(db)
         row = db.execute("SELECT case_id, sender, recipient, body FROM send_queue ORDER BY case_id LIMIT 1").fetchone()
         if row is None:
-            return
-        case_id, sender, recipient, body = row
-        saved = db.execute("SELECT subject FROM approvals WHERE case_id = ?", (case_id,)).fetchone()
-        subject = saved[0] if saved else directory.SUBJECT
-        message_id = make_msgid(domain=sender.rsplit("@", 1)[1])
-        # The claim is saved before sending. If anything goes wrong from here, the email is not sent again.
-        db.execute("INSERT INTO deliveries (case_id, state, message_id) VALUES (?, 'review', ?)", (case_id, message_id))
-        db.execute("DELETE FROM send_queue WHERE case_id = ?", (case_id,))
-        db.execute("UPDATE cases SET status = 'Delivery needs review' WHERE id = ?", (case_id,))
+            job = _claim_reminder(db)
+        else:
+            case_id, sender, recipient, body = row
+            saved = db.execute("SELECT subject FROM approvals WHERE case_id = ?", (case_id,)).fetchone()
+            subject = saved[0] if saved else directory.SUBJECT
+            message_id = make_msgid(domain=sender.rsplit("@", 1)[1])
+            # The claim is saved before sending. If anything goes wrong from here, the email is not sent again.
+            db.execute("INSERT INTO deliveries (case_id, state, message_id) VALUES (?, 'review', ?)", (case_id, message_id))
+            db.execute("DELETE FROM send_queue WHERE case_id = ?", (case_id,))
+            db.execute("UPDATE cases SET status = 'Delivery needs review' WHERE id = ?", (case_id,))
+    if row is None:
+        if job:
+            _send_reminder(options, *job)
+        return
     result = "uncertain"
     try:
         mail.send_email(options, recipient, subject, body, message_id)
@@ -227,9 +240,13 @@ def drain_one():
             db.execute("DELETE FROM deliveries WHERE case_id = ?", (case_id,))
             db.execute("INSERT INTO send_queue VALUES (?, ?, ?, ?)", (case_id, sender, recipient, body))
             db.execute("UPDATE cases SET status = 'Queued' WHERE id = ?", (case_id,))
-            if store.smtp_options(db) == options:
-                retry = (datetime.now(timezone.utc) + RETRY).isoformat(timespec="seconds")
-                store.set_state(db, "mail_problem", {"kind": result, "retry_at": retry})
+            _note_problem(db, options, result)
+
+
+def _note_problem(db, options, kind):
+    if store.smtp_options(db) == options:
+        retry = (datetime.now(timezone.utc) + RETRY).isoformat(timespec="seconds")
+        store.set_state(db, "mail_problem", {"kind": kind, "retry_at": retry})
 
 
 def poll_send_queue():
@@ -268,7 +285,7 @@ def review_suggestion(reply_id, accept):
             if target and status in OPEN_STATUSES:
                 store.set_status(db, case_id, target)
             elif not target:
-                store.log(db, "acknowledged", case_id)
+                _acknowledge(db, case_id, status)
             settle_suggestions(db, case_id, reply_id)
         else:
             # The quote is forgotten, and the user is asked what the reply said instead.
@@ -285,8 +302,14 @@ def record_outcome(case_id, outcome):
             if target:
                 store.set_status(db, case_id, target)
             else:
-                store.log(db, "acknowledged", case_id)
+                _acknowledge(db, case_id, row[0])
             settle_suggestions(db, case_id)
+
+
+def _acknowledge(db, case_id, status):
+    store.log(db, "acknowledged", case_id)
+    if status == "No reply":  # They answered after the user stopped waiting.
+        store.set_status(db, case_id, "Sent")
 
 
 def finish_task(case_id, step):
@@ -314,6 +337,14 @@ def finish_task(case_id, step):
             # The delivery record stays, so Shutline never sends this request a second time.
             db.execute("UPDATE deliveries SET state = 'rejected' WHERE case_id = ?", (case_id,))
             store.set_status(db, case_id, "Action needed", "not_found")
+        elif step == "wait" and status == "Sent":
+            store.log(db, "waiting", case_id)
+        elif step == "stop_waiting" and status == "Sent":
+            db.execute("DELETE FROM reminders WHERE case_id = ? AND state = 'queued'", (case_id,))
+            store.set_status(db, case_id, "No reply")
+        elif step == "cancel_reminder":
+            if db.execute("DELETE FROM reminders WHERE case_id = ? AND state = 'queued'", (case_id,)).rowcount:
+                store.log(db, "reminder_cancelled", case_id)
 
 
 def restore_broker(broker_id):
@@ -321,6 +352,104 @@ def restore_broker(broker_id):
         raise ValueError
     with store.connect(write=True) as db:
         db.execute("DELETE FROM skipped_brokers WHERE broker_id = ?", (broker_id,))
+
+
+# Late replies
+
+def reminder(db, case_id):
+    """The exact reminder for one request as (sender, recipient, subject, body), or None if there is nobody to email."""
+    options = store.smtp_options(db)
+    row = db.execute(
+        """SELECT c.email, c.broker_id, a.subject, a.body FROM cases c JOIN deliveries d ON d.case_id = c.id
+           JOIN approvals a ON a.case_id = c.id
+           WHERE c.id = ? AND c.is_test = 0 AND c.status = 'Sent' AND d.state = 'accepted' AND d.message_id IS NOT NULL""", (case_id,)
+    ).fetchone()
+    unread = db.execute("SELECT 1 FROM replies WHERE case_id = ? AND triage_state IS NOT 'reviewed'", (case_id,)).fetchone()
+    if not row or unread or not store.can_send(options):
+        return None
+    recipient, broker_id, subject, original = row
+    if broker_id:
+        recipient = directory.BROKERS.get(broker_id, {}).get("email")
+        if not recipient:
+            return None
+    sent = db.execute(
+        "SELECT MIN(at) FROM events WHERE case_id = ? AND kind IN ('sent', 'uncertain') AND at IS NOT NULL", (case_id,)).fetchone()[0]
+    day = datetime.fromisoformat(sent).astimezone() if sent else None
+    on = f" on {day.day} {day:%B %Y}" if day else ""
+    body = (f"Hello,\n\nI sent you the request below{on} and have not seen a final answer. "
+            "What is the outcome, or when can I expect one?\n\nThank you.\n\n"
+            f"--- My original request ---\n\n{original}")
+    return address(options["smtp_sender"]), address(recipient), f"Re: {subject}", body
+
+
+def remind(approvals, shown):
+    """Queue the approved reminders. Anyone shown but left out gets two more weeks."""
+    with store.connect(write=True) as db:
+        late = {case["id"]: case["proposal"] for case in load_cases(db) if case["late"] == "remind"}
+        chosen = set()
+        for approval in dict.fromkeys(approvals):
+            case_id, signature = approval.split(":", 1)
+            case_id = int(case_id)
+            chosen.add(case_id)
+            if case_id not in late:
+                if db.execute("SELECT 1 FROM reminders WHERE case_id = ?", (case_id,)).fetchone():
+                    continue  # A second click.
+                raise Stale
+            message = late[case_id]
+            if not secrets.compare_digest(signature.encode(), fingerprint(f"reminder-{case_id}", *message).encode()):
+                raise Stale
+            db.execute("INSERT INTO reminders VALUES (?, 'queued', ?, ?, ?, ?, ?, NULL)", (case_id, *message, store.now()))
+            store.log(db, "reminder_approved", case_id)
+        for case_id in {int(value) for value in shown} & set(late) - chosen:
+            store.log(db, "waiting", case_id)
+        return len(chosen)
+
+
+def _claim_reminder(db):
+    """Mark the next reminder as handled before sending it. hold_changed has just checked that it is still right."""
+    row = db.execute(
+        """SELECT r.case_id, r.sender, r.recipient, r.subject, r.body, d.message_id FROM reminders r
+           JOIN deliveries d ON d.case_id = r.case_id WHERE r.state = 'queued' ORDER BY r.case_id LIMIT 1""").fetchone()
+    if row:
+        message_id = make_msgid(domain=row[1].rsplit("@", 1)[1])
+        db.execute("UPDATE reminders SET state = 'review', message_id = ? WHERE case_id = ?", (message_id, row[0]))
+        return (*row, message_id)
+    return None
+
+
+def _send_reminder(options, case_id, _sender, recipient, subject, body, reply_to, message_id):
+    result = "uncertain"
+    try:
+        mail.send_email(options, recipient, subject, body, message_id, reply_to=reply_to)
+        result = "sent"
+    except NotSent as error:
+        result = error.kind
+    except (OSError, ValueError):
+        pass
+    with store.connect(write=True) as db:
+        if result in ("sent", "rejected"):
+            db.execute("UPDATE reminders SET state = ? WHERE case_id = ?", ("accepted" if result == "sent" else "rejected", case_id))
+        elif result != "uncertain":
+            db.execute("UPDATE reminders SET state = 'queued', message_id = NULL WHERE case_id = ?", (case_id,))
+            _note_problem(db, options, result)
+            return
+        store.log(db, {"sent": "reminded", "rejected": "reminder_rejected"}.get(result, "reminder_uncertain"), case_id)
+        if result == "sent":
+            store.set_state(db, "mail_problem", None)
+
+
+def _wait_ends(started, extended, sent_reminder):
+    """The local day on which a request becomes late, or None when its date was not recorded."""
+    if not started:
+        return None
+    def day(at, days):
+        return datetime.fromisoformat(at).astimezone().date() + timedelta(days=days)
+    ends = [day(started, REPLY_DAYS)]
+    if extended:
+        ends.append(day(extended, EXTRA_DAYS))
+    if sent_reminder and sent_reminder["state"] != "rejected":
+        ends.append(day(sent_reminder["approved_at"], EXTRA_DAYS))
+    return max(ends)
 
 
 # The overview used by Home and Brokers
@@ -336,6 +465,15 @@ def load_cases(db):
     ):
         replies.setdefault(case_id, []).append(
             {"id": reply_id, "state": state, "suggestion": json.loads(suggestion) if suggestion else None})
+    reminders = {row[0]: dict(zip(("state", "sender", "recipient", "subject", "body", "approved_at"), row[1:])) for row in db.execute(
+        "SELECT case_id, state, sender, recipient, subject, body, approved_at FROM reminders")}
+    started = dict(db.execute(
+        f"""SELECT case_id, MAX(at) FROM events WHERE kind IN ({','.join('?' * len(WAIT_EVENTS))}) OR kind = 'status' AND detail = 'Sent'
+            GROUP BY case_id""", WAIT_EVENTS))
+    extended = dict(db.execute("SELECT case_id, MAX(at) FROM events WHERE kind = 'waiting' GROUP BY case_id"))
+    checked = store.get_state(db, "reply_checked")
+    looked = bool(store.mailbox_settings(db) and checked and datetime.now(timezone.utc) - datetime.fromisoformat(checked) < FRESH)
+    today = datetime.now().astimezone().date()
     cases = []
     for case_id, company, email, status, url, broker_id in db.execute(
         "SELECT id, company, email, status, request_url, broker_id FROM cases WHERE is_test = 0 AND status != 'Archived' ORDER BY id"
@@ -345,10 +483,17 @@ def load_cases(db):
             "id": case_id, "company": company, "email": email, "status": status, "url": url,
             "broker": directory.for_case(broker_id, url), "delivery": deliveries.get(case_id), "replies": waiting,
             "sent": deliveries.get(case_id) == "accepted" or case_id in sent,
+            "reminder": reminders.get(case_id), "since": started.get(case_id), "late": None, "proposal": None,
         }
+        by_email = case["delivery"] == "accepted"
+        ends = _wait_ends(case["since"], extended.get(case_id), case["reminder"])
+        queued = case["reminder"] and case["reminder"]["state"] == "queued"
+        if status == "Sent" and not waiting and not queued and ends and ends <= today and (looked or not by_email):
+            case["proposal"] = None if case["reminder"] else reminder(db, case_id)
+            case["late"] = "remind" if case["proposal"] else "check"
         case["group"] = (
-            "completed" if status in DONE else "refused" if status == "Refused" else "draft" if status == "Draft"
-            else "needs" if status in ACTION_STATUSES or waiting else "waiting" if status == "Queued" else "progress"
+            "completed" if status in DONE else "refused" if status == "Refused" else "closed" if status == "No reply" and not waiting else "draft" if status == "Draft"
+            else "needs" if status in ACTION_STATUSES or waiting or case["late"] else "waiting" if status == "Queued" else "progress"
         )
         cases.append(case)
     return cases
@@ -373,15 +518,22 @@ def overview(db):
         needs.append({"kind": "approve", "brokers": pending, "held": bool(db.execute(
             """SELECT 1 FROM cases c WHERE c.status = 'Draft' AND c.broker_id IS NOT NULL
                AND (SELECT kind FROM events e WHERE e.case_id = c.id ORDER BY e.id DESC LIMIT 1) = 'held' LIMIT 1""").fetchone())})
-    waiting = [case for case in cases if case["group"] == "needs"]
+    late = [case for case in cases if case["late"] == "remind"]
+    if late:
+        needs.append({"kind": "reminders", "cases": late})
+    checks = [case for case in cases if case["late"] == "check"]
+    waiting = [case for case in cases if case["group"] == "needs" and case not in late and (len(checks) < 3 or case not in checks)]
     forms = [case for case in waiting if case["status"] == "Action needed" and not case["email"] and not case["replies"]]
     needs += [{"kind": "case", "case": case} for case in waiting if len(forms) < 3 or case not in forms]
     if len(forms) > 2:  # Keep the list short: one item that leads to the next form.
         needs.append({"kind": "forms", "cases": forms})
+    if len(checks) > 2:
+        needs.append({"kind": "checks", "cases": checks})
+    reminders = sum(bool(case["reminder"]) and case["reminder"]["state"] == "queued" and case["status"] == "Sent" for case in cases)
     return {
         "cases": cases, "groups": groups, "needs": needs, "total": len(cases),
         "sent": sum(case["sent"] for case in cases), "progress": groups["progress"] + groups["waiting"],
-        "waiting": groups["waiting"], "completed": groups["completed"], "refused": groups["refused"],
+        "waiting": groups["waiting"] + reminders, "completed": groups["completed"], "refused": groups["refused"], "closed": groups["closed"],
         "paused": bool(store.get_state(db, "paused")), "retrying": problem.get("kind") == "later",
         "blocked": not store.can_send(options) or problem.get("kind") in ("auth", "sender"),
         "outcomes": Counter(case["status"] for case in cases),
