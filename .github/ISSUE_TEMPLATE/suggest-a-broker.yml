@@ -1,0 +1,35 @@
+name: Suggest a broker
+description: Tell us about a company with an official way to ask for removal.
+title: "Broker: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for helping. **Issues are public**, so please don't include any personal details.
+  - type: input
+    id: company
+    attributes:
+      label: Company name
+    validations:
+      required: true
+  - type: input
+    id: countries
+    attributes:
+      label: Countries it covers
+      description: Where people can use this removal route. Write "Not sure" if you don't know.
+      placeholder: United Kingdom
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Official removal page or privacy policy
+      description: This must be a page published by the company itself.
+      placeholder: https://
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else?
+      description: For example, a privacy email address, or what the form asks for.

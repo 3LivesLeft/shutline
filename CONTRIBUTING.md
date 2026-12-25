@@ -6,7 +6,7 @@ Thank you for helping. You don't need to write code to make a difference.
 
 ## Suggest a broker
 
-[Open an issue](https://github.com/3LivesLeft/shutline/issues/new) with:
+[Fill in the broker form](https://github.com/3LivesLeft/shutline/issues/new?template=suggest-a-broker.yml) with:
 
 - the company's name
 - the countries its removal route covers
@@ -16,7 +16,7 @@ To add it yourself, copy a similar entry in `shutline/brokers.json`. Every entry
 
 ## Report a reply that Shutline misread
 
-Open an issue with the sentence it got wrong, what it recorded and what the reply really meant. Replace personal details with made-up ones. Test cases for replies are in `tests/triage_cases.json`. Leaving a reply unclear is fine. Recording the wrong outcome is not.
+[Fill in the reply form](https://github.com/3LivesLeft/shutline/issues/new?template=misread-reply.yml) with the sentence it got wrong, what it recorded and what the reply really meant. Replace personal details with made-up ones. Test cases for replies are in `tests/triage_cases.json`. Leaving a reply unclear is fine. Recording the wrong outcome is not.
 
 ## Change the code
 
@@ -25,7 +25,7 @@ Open an issue with the sentence it got wrong, what it recorded and what the repl
 3. Run `python3 -m unittest discover -s tests`. It needs only Python and sends no email.
 4. Open a pull request that says what changed and why.
 
-For a large change, open an issue first so we can agree on the approach.
+For a large change, [open an issue](https://github.com/3LivesLeft/shutline/issues/new?template=improvement.yml) first so we can agree on the approach.
 
 Some things are deliberate: the app uses only the Python standard library, contacts only the user's email provider, and includes no analytics or outside assets. Please keep it that way.
 
