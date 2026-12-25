@@ -1,6 +1,7 @@
 """Run with: python3 -m unittest discover -s tests"""
 
 import json
+import re
 import sqlite3
 import sys
 import tempfile
@@ -11,13 +12,19 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from contextlib import closing
+from datetime import date
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parents[1] / "shutline"))
+import automation
+import charts
+import directory
+import mail
 import server
+import store
 import triage
 
 CASES = json.loads(Path(__file__).with_name("triage_cases.json").read_text(encoding="utf-8"))
@@ -64,7 +71,7 @@ class FakeMailbox:
                 return "OK", [f"1 (UID {uid} BODYSTRUCTURE {message['structure']})".encode()]
             else:
                 if self.break_on_text:
-                    raise server.imaplib.IMAP4.abort("connection lost")
+                    raise mail.imaplib.IMAP4.abort("connection lost")
                 name = what.strip("()").replace(".PEEK", "")
                 body = message["parts"][name[5:-1]]
             if self.uid_last:
@@ -148,10 +155,10 @@ class AppTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         for patch in (
-            mock.patch.object(server, "DATA", Path(folder.name)),
+            mock.patch.object(store, "DATA", Path(folder.name)),
             mock.patch.object(server, "INGRESS_PROXY", "127.0.0.1"),
-            mock.patch.object(server.imaplib, "IMAP4_SSL", FakeMailbox),
-            mock.patch.object(server, "send_email", side_effect=AssertionError("Tests must not send mail.")),
+            mock.patch.object(mail.imaplib, "IMAP4_SSL", FakeMailbox),
+            mock.patch.object(mail, "send_email", side_effect=AssertionError("Tests must not send mail.")),
         ):
             patch.start()
             self.addCleanup(patch.stop)
@@ -174,48 +181,51 @@ class AppTest(unittest.TestCase):
             {"host": "imap.example.org", "port": 993, "username": "alex", "password": "secret", "folder": "INBOX"}))
         self.sql("INSERT INTO profile VALUES (1, ?)", json.dumps(
             {"first_name": "Alex", "last_name": "Example", "email": "alex@example.org", "region": "GB"}))
-        self.before = {table: self.sql(f"SELECT * FROM {table}") for table in ("cases", "send_queue", "deliveries", "mailbox", "profile")}
-        server.initialise_database()
+        self.sql("INSERT INTO mail_settings VALUES (1, ?)", json.dumps({
+            "smtp_enabled": True, "smtp_host": "smtp.example.org", "smtp_port": 465, "smtp_security": "tls",
+            "smtp_sender": "alex@example.org", "smtp_username": "", "smtp_password": ""}))
+        self.before = {table: self.sql(f"SELECT * FROM {table}") for table in ("cases", "send_queue", "deliveries", "mailbox", "mail_settings", "profile")}
+        store.initialise()
 
     def sql(self, query, *values):
-        with closing(sqlite3.connect(server.DATA / "cases.sqlite3")) as db, db:
+        with closing(sqlite3.connect(store.DATA / "cases.sqlite3")) as db, db:
             return db.execute(query, values).fetchall()
 
     def status(self):
         return self.sql("SELECT status FROM cases WHERE id = 1")[0][0]
 
-    def request(self, **fields):
+    def request(self, path="", **fields):
         web = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         threading.Thread(target=web.serve_forever, args=(0.01,), daemon=True).start()
         try:
-            data = urllib.parse.urlencode({"token": server.TOKEN, **fields}).encode() if fields else None
+            data = urllib.parse.urlencode({"token": automation.TOKEN, **fields}, doseq=True).encode() if fields else None
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-            with opener.open(f"http://127.0.0.1:{web.server_port}/", data, timeout=10) as response:
+            with opener.open(f"http://127.0.0.1:{web.server_port}/{path}", data, timeout=10) as response:
                 return response.read().decode()
         finally:
             web.shutdown()
             web.server_close()
 
     def receive(self, *bodies):
-        server.set_triage(True)
+        mail.set_triage(True)
         for body in bodies:
             uid = str(10 + len(FakeMailbox.messages))
             FakeMailbox.messages[uid] = message(uid, body)
-        return server.sync_replies()
+        return mail.sync_replies()
 
     def test_upgrade_preserves_data_and_is_repeatable(self):
-        server.initialise_database()
+        store.initialise()
         for table, rows in self.before.items():
             self.assertEqual(self.sql(f"SELECT * FROM {table}"), rows)
 
     def test_bodies_are_not_read_until_enabled(self):
         FakeMailbox.messages["10"] = message("10", "We have deleted your data.")
-        self.assertEqual(server.sync_replies(), 1)
+        self.assertEqual(mail.sync_replies(), 1)
         self.assertFalse([c for c in FakeMailbox.commands if "STRUCTURE" in c[-1] or "BODY.PEEK[1" in c[-1]])
-        self.assertIn("Turn on suggested outcomes", self.request())
+        self.assertIn("Read it in your inbox", self.request())
         # Replies matched before the feature was turned on are picked up afterwards.
-        server.set_triage(True)
-        self.assertEqual(server.sync_replies(), 0)
+        mail.set_triage(True)
+        self.assertEqual(mail.sync_replies(), 0)
         self.assertEqual(self.sql("SELECT triage_state FROM replies"), [("pending",)])
 
     def test_only_matched_text_is_fetched_and_never_stored(self):
@@ -225,11 +235,11 @@ class AppTest(unittest.TestCase):
             ("fetch", "11", "(BODYSTRUCTURE)"),
             ("fetch", "11", "(BODY.PEEK[1])"),
         ])
-        stored = (server.DATA / "cases.sqlite3").read_bytes()
+        stored = (store.DATA / "cases.sqlite3").read_bytes()
         self.assertNotIn(b"555-0100", stored)
         self.assertNotIn(b"unrelated", stored)
         count = len(FakeMailbox.commands)
-        server.sync_replies()
+        mail.sync_replies()
         self.assertEqual(len(FakeMailbox.commands), count + 2)  # Search and headers only.
 
     def test_uid_after_the_literal(self):
@@ -240,9 +250,8 @@ class AppTest(unittest.TestCase):
     def test_review_is_required(self):
         self.receive("We have deleted your data.")
         self.assertEqual(self.status(), "Sent")
-        page = self.request()
-        self.assertIn("Change status to Deleted", page)
-        self.assertIn("Suggestion to review", page)
+        self.assertIn("Check the reply", self.request())
+        self.assertIn("Yes, mark as deleted", self.request("broker?id=cognism-uk"))
         reply = self.sql("SELECT rowid FROM replies")[0][0]
         self.request(triage_accept=reply)
         self.assertEqual(self.status(), "Deleted")
@@ -253,20 +262,20 @@ class AppTest(unittest.TestCase):
 
     def test_acknowledgement_keeps_waiting(self):
         self.receive(next(case["body"] for case in CASES if case["id"] == "ack-six-days-boilerplate"))
-        page = self.request()
-        self.assertIn("Keep status as Sent", page)
-        self.assertIn("Shutline has not sent any", page)
+        page = self.request("broker?id=cognism-uk")
+        self.assertIn("Yes, keep waiting", page)
+        self.assertIn("Shutline hasn’t sent any", page)
         self.request(triage_accept=self.sql("SELECT rowid FROM replies")[0][0])
         self.assertEqual(self.status(), "Sent")
-        self.assertIn("Awaiting broker reply</span><strong>1", page)
+        self.assertIn("Next: their reply", self.request("broker?id=cognism-uk"))
 
     def test_action_needed_links_to_the_official_route(self):
         self.receive('Before we can proceed, please confirm at <a href="https://evil.example">this link</a>.')
-        page = self.request()
+        page = self.request("broker?id=cognism-uk")
         self.assertNotIn('href="https://evil.example', page)
         self.request(triage_accept=self.sql("SELECT rowid FROM replies")[0][0])
         self.assertEqual(self.status(), "Action needed")
-        self.assertIn(server.BROKERS["cognism-uk"]["route"], self.request().split('id="case-1"')[1].split("</article>")[0])
+        self.assertIn(directory.BROKERS["cognism-uk"]["route"], self.request("broker?id=cognism-uk").split("They need something from you</h2>")[1].split("</section>")[0])
 
     def test_dismiss_and_manual_status_clear_the_quote(self):
         self.receive("We have received your request.", "We have deleted your data.")
@@ -280,24 +289,24 @@ class AppTest(unittest.TestCase):
 
     def test_turning_off_forgets_pending_quotes(self):
         self.receive("We have deleted your data.")
-        self.request(triage_enabled="no")
+        self.request("settings", do="suggestions", suggest="no")
         self.assertEqual(self.sql("SELECT suggestion, triage_state FROM replies"), [(None, None)])
-        self.assertNotIn("Suggested outcome:", self.request())
+        self.assertNotIn("Suggested outcome", self.request("broker?id=cognism-uk"))
 
     def test_lost_connection_keeps_the_match_and_retries(self):
         FakeMailbox.break_on_text = True
         self.assertEqual(self.receive("We have deleted your data."), 1)
         self.assertEqual(self.sql("SELECT triage_state FROM replies"), [(None,)])
         FakeMailbox.break_on_text = False
-        server.sync_replies()
+        mail.sync_replies()
         self.assertEqual(self.sql("SELECT triage_state FROM replies"), [("pending",)])
 
     def test_unreadable_reply_is_unclear(self):
         self.receive("We have deleted your data.")
         FakeMailbox.messages = {"20": {**message("20", "x"), "structure": "((("}}
-        server.sync_replies()
+        mail.sync_replies()
         self.assertEqual(self.sql("SELECT triage_state FROM replies ORDER BY rowid DESC LIMIT 1"), [("unclear",)])
-        self.assertIn("no clear outcome", self.request())
+        self.assertIn("What did they say?", self.request("broker?id=cognism-uk"))
 
     def test_token_is_required(self):
         self.receive("We have deleted your data.")
@@ -307,21 +316,17 @@ class AppTest(unittest.TestCase):
         self.assertEqual(self.status(), "Sent")
 
     def test_queue_sends_the_approved_text_once(self):
-        self.sql("INSERT INTO mail_settings VALUES (1, ?)", json.dumps(
-            {"smtp_enabled": True, "smtp_host": "smtp.example.org", "smtp_sender": "alex@example.org"}))
-        with mock.patch.object(server, "send_email") as send:
-            server.drain_one()
-            server.drain_one()
+        with mock.patch.object(mail, "send_email") as send:
+            automation.drain_one()
+            automation.drain_one()
         self.assertEqual(send.call_count, 1)
-        self.assertEqual(send.call_args.args[1:4], ("compliance@data-broker.co.uk", server.SUBJECT, "Approved text"))
+        self.assertEqual(send.call_args.args[1:4], ("compliance@data-broker.co.uk", directory.SUBJECT, "Approved text"))
         self.assertEqual(self.sql("SELECT status FROM cases WHERE id = 2"), [("Sent",)])
 
     def test_uncertain_delivery_is_not_resent(self):
-        self.sql("INSERT INTO mail_settings VALUES (1, ?)", json.dumps(
-            {"smtp_enabled": True, "smtp_host": "smtp.example.org", "smtp_sender": "alex@example.org"}))
-        with mock.patch.object(server, "send_email", side_effect=OSError) as send:
-            server.drain_one()
-            server.drain_one()
+        with mock.patch.object(mail, "send_email", side_effect=OSError) as send:
+            automation.drain_one()
+            automation.drain_one()
         self.assertEqual(send.call_count, 1)
         self.assertEqual(self.sql("SELECT status FROM cases WHERE id = 2"), [("Delivery needs review",)])
 
@@ -329,6 +334,455 @@ class AppTest(unittest.TestCase):
         self.request(cancel_queued=2)
         self.assertEqual(self.sql("SELECT status FROM cases WHERE id = 2"), [("Draft",)])
         self.assertEqual(self.sql("SELECT * FROM send_queue"), [])
+
+
+class V080(unittest.TestCase):
+    """Starts from a database that v0.8.0 itself created."""
+
+    SQL = Path(__file__).with_name("v0.8.0.sql").read_text(encoding="utf-8")
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.send = mock.Mock()
+        for patch in (
+            mock.patch.object(store, "DATA", Path(folder.name)), mock.patch.object(server, "INGRESS_PROXY", "127.0.0.1"),
+            mock.patch.object(mail, "send_email", self.send), mock.patch.object(mail.imaplib, "IMAP4_SSL", FakeMailbox),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        FakeMailbox.messages, FakeMailbox.commands = {}, []
+        FakeMailbox.uid_last = FakeMailbox.break_on_text = False
+        # A fixed directory, so that adding a real broker does not change these tests.
+        listed = {key: {**directory.BROKERS[key], "regions": ["GB"]} for key in ("192-uk", "experian-marketing-uk", "cognism-uk", "databroker-uk")}
+        patch = mock.patch.dict(directory.BROKERS, listed, clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        server.RETRY.clear()
+        self.prepare()
+
+    def prepare(self):
+        with closing(sqlite3.connect(store.DATA / "cases.sqlite3")) as db:
+            db.executescript(self.SQL)
+        self.before = {table: self.sql(f"SELECT * FROM {table}") for (table,) in self.sql("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        store.initialise()
+
+    sql, request = AppTest.sql, AppTest.request
+
+    def state(self, key):
+        with store.connect() as db:
+            return store.get_state(db, key)
+
+    def status(self, broker_id):
+        rows = self.sql("SELECT status FROM cases WHERE broker_id = ? ORDER BY id DESC", broker_id)
+        return rows[0][0] if rows else None
+
+    def signatures(self, page=None):
+        return dict(re.findall(r'name="approve" value="([^":]+):([0-9a-f]{64})"', page or self.request("approve")))
+
+    def approve(self, *broker_ids, path="approve", **extra):
+        page = self.request(path)
+        signed = self.signatures(page)
+        return self.request(path, do="approve", approve=[f"{b}:{signed[b]}" for b in broker_ids],
+                            shown=re.findall(r'name="shown" value="([^"]+)"', page), **extra)
+
+
+class Upgrade(V080):
+    def test_nothing_is_changed_or_lost(self):
+        store.initialise()
+        self.assertGreater(len(self.before), 7)
+        for table, rows in self.before.items():
+            self.assertEqual(self.sql(f"SELECT * FROM {table}"), rows, table)
+
+    def test_history_has_no_invented_dates(self):
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM events WHERE at IS NOT NULL"), [(0,)])
+        self.assertIn("Date not recorded", self.request("broker?id=cognism-uk"))
+        home = self.request()
+        self.assertIn("dates weren’t recorded", home)
+        self.assertNotIn("<svg class=\"chart", home)
+        count = self.sql("SELECT COUNT(*) FROM events")
+        store.initialise()
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM events"), count)
+
+    def test_goes_straight_to_home_with_real_numbers(self):
+        self.assertEqual(self.state("setup"), "done")
+        with store.connect() as db:
+            view = automation.overview(db)
+        # Cognism replied, Experian is waiting, Databroker is uncertain, 192.com needs a click, one is done. The draft and test do not count.
+        self.assertEqual((view["total"], view["sent"], view["completed"], view["progress"], len(view["needs"])), (5, 1, 1, 1, 3))
+        self.assertIn("3 things need you", self.request())
+
+    def test_old_form_case_is_recognised_and_not_offered_again(self):
+        self.assertIn("I’ve clicked the link", self.request("broker?id=192-uk"))
+        with store.connect() as db:
+            self.assertEqual(automation.to_approve(db), [])
+
+    def test_request_to_a_broker_no_longer_listed(self):
+        case_id = self.sql("INSERT INTO cases (company, email, status, request_url) VALUES ('Gone', '', 'Action needed', 'https://gone.example') RETURNING id")[0][0]
+        for status in ("Action needed", "Awaiting email confirmation", "Confirmation link failed", "Sent", "Refused", "Suppressed"):
+            self.sql("UPDATE cases SET status = ? WHERE id = ?", status, case_id)
+            self.assertIn("Gone", self.request(f"broker?case={case_id}"), status)
+            self.assertIn("Gone", self.request("brokers"))
+            self.request()
+
+    def test_pending_suggestion_still_works(self):
+        reply = self.sql("SELECT rowid FROM replies")[0][0]
+        self.assertIn("We have deleted your data.", self.request("broker?id=cognism-uk"))
+        self.request(triage_accept=reply)
+        self.assertEqual(self.status("cognism-uk"), "Deleted")
+
+    def test_queued_email_is_sent_as_approved(self):
+        case_id, sender, recipient, body = self.sql("SELECT * FROM send_queue")[0]
+        automation.drain_one()
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+        self.assertEqual(self.send.call_args.args[1:4], (recipient, directory.SUBJECT, body))
+        self.assertEqual(self.sql("SELECT status FROM cases WHERE id = ?", case_id), [("Sent",)])
+
+    def test_every_page_opens(self):
+        for path in ("", "brokers", "brokers?q=cog", "approve", "settings", "email", "email?provider=gmail", "email?provider=custom", "advanced"):
+            self.assertIn("</html>", self.request(path), path)
+        for broker in directory.BROKERS:
+            self.assertIn("</html>", self.request(f"broker?id={broker}"))
+        for (case_id,) in self.sql("SELECT id FROM cases WHERE is_test = 0"):
+            self.assertIn("</html>", self.request(f"broker?case={case_id}"))
+
+
+class FirstRun(V080):
+    DETAILS = {"first_name": "Sam", "last_name": "Test", "email": "sam@example.org", "region": "GB"}
+
+    def prepare(self):
+        store.initialise()
+
+    def finish_setup(self, *broker_ids, forms=()):
+        self.request("setup", do="save_details", **self.DETAILS)
+        self.request("setup", do="connect", provider="gmail", provider_email="sam@example.org", provider_password="abcd efgh ijkl mnop")
+        self.request("setup", do="suggestions", suggest="yes")
+        page = self.approve(*broker_ids, path="setup", form=list(forms))
+        self.send.reset_mock()
+        return page
+
+    def test_setup_survives_a_refresh_at_every_step(self):
+        for path in ("", "brokers", "settings", "setup"):
+            self.assertIn("Let’s start with you", self.request(path))
+        self.request("setup", do="save_details", **self.DETAILS)
+        self.assertIn("Connect your email", self.request())
+        self.assertIn('value="Sam"', self.request("setup?step=details"))
+        page = self.request("setup", do="connect", provider="gmail", provider_email="sam@example.org", provider_password="abcd efgh ijkl mnop")
+        self.assertIn("Your email is connected", page)
+        self.assertEqual(self.send.call_args.args[1], "sam@example.org")  # The only email is a test to the user.
+        self.assertEqual(self.send.call_args.args[0]["smtp_password"], "abcdefghijklmnop")
+        self.assertIn("Your email is connected", self.request())
+        self.request("setup", do="suggestions", suggest="yes")
+        self.assertIn("Start removing my data", self.request())
+        self.assertEqual(self.sql("SELECT * FROM cases"), [])
+        self.assertEqual(self.send.call_count, 1)
+
+    def test_steps_cannot_be_skipped(self):
+        self.request("setup", do="approve", form="192-uk")
+        self.assertIsNone(self.state("setup"))
+        self.assertIn("Let’s start with you", self.request("setup?step=review"))
+
+    def test_failed_connection_explains_the_fix_and_saves_nothing(self):
+        self.request("setup", do="save_details", **self.DETAILS)
+        account = {"provider": "gmail", "provider_email": "sam@example.org"}
+        self.send.side_effect = mail.NotSent("auth")
+        page = self.request("setup", do="connect", provider_password="wrong", **account)
+        self.assertIn("That password didn’t work", page)
+        self.assertIn("16-letter app password", page)
+        self.assertNotRegex(page, "SMTP|IMAP")
+        self.assertNotIn("wrong", page)
+        self.assertEqual(self.sql("SELECT * FROM mail_settings"), [])
+        self.assertNotIn(b"wrong", (store.DATA / "cases.sqlite3").read_bytes())
+        self.assertIn("That password didn’t work", self.request())  # Still there after a refresh.
+        self.send.side_effect = None
+        with mock.patch.object(mail, "open_mailbox", side_effect=mail.imaplib.IMAP4.error("no")):
+            self.assertIn("Reply checking didn’t work", self.request("setup", do="connect", **account))
+        self.assertEqual(self.sql("SELECT * FROM mailbox"), [])
+        self.assertIn("Your email is connected", self.request("setup", do="connect", **account))
+
+    def test_no_mail_jargon_outside_advanced(self):
+        self.request("setup", do="save_details", **self.DETAILS)
+        for provider in ("", *mail.MAIL_PROVIDERS):
+            self.assertNotRegex(self.request(f"setup?provider={provider}"), "SMTP|IMAP")
+        self.finish_setup("cognism-uk")
+        for path in ("", "settings", "email", "brokers", "broker?id=cognism-uk"):
+            self.assertNotRegex(self.request(path), "SMTP|IMAP")
+
+    def test_approval_queues_only_ticked_brokers_and_saves_the_exact_text(self):
+        page = self.finish_setup("cognism-uk", forms=["192-uk"])
+        self.assertIn("Your requests are being sent", page)
+        sender, recipient, subject, body = self.sql("SELECT sender, recipient, subject, body FROM approvals")[0]
+        self.assertEqual((sender, recipient), ("sam@example.org", "privacy@cognism.com"))
+        self.assertIn("Name: Sam Test\nEmail: sam@example.org", body)
+        self.assertEqual(self.sql("SELECT broker_id FROM skipped_brokers ORDER BY 1"), [("databroker-uk",), ("experian-marketing-uk",)])
+        self.assertEqual(self.status("192-uk"), "Action needed")
+        automation.drain_one()
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+        self.assertEqual(self.send.call_args.args[1:4], (recipient, subject, body))
+        self.assertEqual([row[0] for row in self.sql(
+            "SELECT kind FROM events WHERE case_id = (SELECT case_id FROM approvals) AND at IS NOT NULL ORDER BY id")], ["approved", "sent"])
+        self.assertNotIn("./approve", self.request())  # The brokers left out do not nag.
+
+    def test_nothing_ticked(self):
+        self.request("setup", do="save_details", **self.DETAILS)
+        self.request("setup", do="connect", provider="gmail", provider_email="sam@example.org", provider_password="x")
+        self.request("setup", do="suggestions", suggest="no")
+        self.assertIn("Tick at least one", self.request("setup", do="approve", shown=["cognism-uk"]))
+
+    def test_country_without_brokers_can_finish(self):
+        with mock.patch.dict(directory.BROKERS, {key: {**b, "regions": ["GB"]} for key, b in directory.BROKERS.items()}, clear=True):
+            self.DETAILS = {**self.DETAILS, "region": "NZ"}
+            self.request("setup", do="save_details", **self.DETAILS)
+            self.request("setup", do="connect", provider="gmail", provider_email="sam@example.org", provider_password="x")
+            self.assertIn("any checked brokers yet for New Zealand", self.request("setup", do="suggestions", suggest="no"))
+            self.assertIn("Nothing to send yet", self.request("setup", do="approve"))
+
+    def test_changed_message_cannot_be_approved_from_an_old_page(self):
+        self.finish_setup("cognism-uk")
+        self.request(restore="databroker-uk")
+        signature = self.signatures()["databroker-uk"]
+        self.request("settings", do="save_details", **{**self.DETAILS, "last_name": "Changed"})
+        self.assertIn("The messages changed", self.request("approve", do="approve", approve=f"databroker-uk:{signature}"))
+        self.assertIsNone(self.status("databroker-uk"))
+
+    def test_changed_details_need_a_new_approval(self):
+        self.finish_setup("cognism-uk", "databroker-uk")
+        automation.drain_one()
+        self.assertEqual(self.status("cognism-uk"), "Sent")
+        self.request("settings", do="save_details", **{**self.DETAILS, "last_name": "Changed"})
+        self.assertEqual(self.sql("SELECT * FROM send_queue"), [])
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+        home = self.request()
+        self.assertEqual(home.count("Approve 1 message"), 1)
+        self.assertIn("Something changed", home)
+        self.approve("databroker-uk")
+        automation.drain_one()
+        self.assertIn("Name: Sam Changed", self.send.call_args.args[3])
+        self.assertEqual(self.send.call_count, 2)
+        self.assertEqual(self.status("cognism-uk"), "Sent")  # A sent request is never sent again.
+
+    def test_saving_the_same_details_changes_nothing(self):
+        self.finish_setup("cognism-uk")
+        self.request("settings", do="save_details", **self.DETAILS)
+        self.assertEqual(self.status("cognism-uk"), "Queued")
+
+    def test_changed_wording_recipient_or_sender_stops_the_email(self):
+        broker = directory.BROKERS["cognism-uk"]
+        for change in ({"email_template": broker["email_template"] + " More."}, {"email": "new@cognism.example"}, None):
+            with self.subTest(change):
+                self.finish_setup("cognism-uk") if self.state("setup") != "done" else self.approve("cognism-uk")
+                self.send.reset_mock()
+                if change:
+                    with mock.patch.dict(directory.BROKERS, {"cognism-uk": {**broker, **change}}):
+                        automation.drain_one()
+                else:
+                    options = json.loads(self.sql("SELECT settings FROM mail_settings")[0][0])
+                    self.sql("UPDATE mail_settings SET settings = ?", json.dumps({**options, "smtp_sender": "other@example.org"}))
+                    automation.drain_one()
+                self.send.assert_not_called()
+                self.assertEqual(self.status("cognism-uk"), "Draft")
+                self.assertIn("Approve 1 message", self.request())
+
+    def test_new_broker_asks_once_and_sends_nothing(self):
+        self.finish_setup("cognism-uk")
+        automation.drain_one()
+        self.send.reset_mock()
+        new = {**directory.BROKERS["cognism-uk"], "id": "new-example", "name": "New Example", "email": "privacy@new.example"}
+        with mock.patch.dict(directory.BROKERS, {"new-example": new}):
+            automation.drain_one()
+            self.send.assert_not_called()
+            self.assertIn("Approve 1 message", self.request())
+            self.assertEqual(set(self.signatures()), {"new-example"})
+            self.approve()  # Unticked, so it is left out.
+            self.assertNotIn("Approve 1 message", self.request())
+            self.assertIn("You left this broker out", self.request("broker?id=new-example"))
+
+    def test_pause_stops_unsent_requests(self):
+        self.finish_setup("cognism-uk", "databroker-uk")
+        self.assertIn("Sending is paused", self.request(do="pause"))
+        automation.drain_one()
+        self.send.assert_not_called()
+        self.assertEqual(self.status("cognism-uk"), "Queued")
+        store.initialise()  # A restart does not resume sending.
+        automation.drain_one()
+        self.send.assert_not_called()
+        self.request(do="resume")
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+
+    def test_double_approval_sends_once(self):
+        self.finish_setup("cognism-uk")
+        self.request("approve", do="approve", approve="cognism-uk:" + "0" * 64)
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM send_queue"), [(1,)])
+
+    def test_rejected_password_keeps_the_queue_and_asks_to_reconnect(self):
+        self.finish_setup("cognism-uk", "databroker-uk")
+        self.send.side_effect = mail.NotSent("auth")
+        automation.drain_one()
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+        self.assertEqual((self.status("cognism-uk"), self.status("databroker-uk")), ("Queued", "Queued"))
+        self.assertIn("Reconnect your email", self.request())
+        self.send.side_effect = None
+        self.request("email", do="connect", provider="gmail", provider_email="sam@example.org", provider_password="new")
+        automation.drain_one()
+        self.assertEqual(self.status("cognism-uk"), "Sent")
+
+    def test_no_connection_is_retried_later(self):
+        self.finish_setup("cognism-uk")
+        self.send.side_effect = mail.NotSent("later")
+        automation.drain_one()
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+        self.assertEqual(self.status("cognism-uk"), "Queued")
+        with store.connect(write=True) as db:
+            store.set_state(db, "mail_problem", {"kind": "later", "retry_at": "2000-01-01T00:00:00+00:00"})
+        self.send.side_effect = None
+        automation.drain_one()
+        self.assertEqual(self.status("cognism-uk"), "Sent")
+
+    def test_uncertain_delivery_is_never_sent_again(self):
+        self.finish_setup("cognism-uk")
+        self.send.side_effect = TimeoutError
+        automation.drain_one()
+        self.assertEqual(self.status("cognism-uk"), "Delivery needs review")
+        self.assertIn("Did this email go?", self.request("broker?id=cognism-uk"))
+        case_id = self.sql("SELECT id FROM cases WHERE broker_id = 'cognism-uk'")[0][0]
+        self.request(case=case_id, step="not_sent")
+        self.request("settings", do="save_details", **{**self.DETAILS, "last_name": "Changed"})
+        self.assertNotIn("cognism-uk", self.signatures())
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+        self.assertIn("Open the official page", self.request("broker?id=cognism-uk"))
+
+    def test_crash_while_sending_is_treated_as_uncertain(self):
+        self.finish_setup("cognism-uk")
+        self.send.side_effect = KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            automation.drain_one()
+        store.initialise()
+        self.send.side_effect = None
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+        self.assertEqual(self.status("cognism-uk"), "Delivery needs review")
+
+    def test_form_task(self):
+        self.finish_setup("cognism-uk", forms=["192-uk"])
+        case_id = self.sql("SELECT id FROM cases WHERE broker_id = '192-uk'")[0][0]
+        self.assertIn(directory.BROKERS["192-uk"]["route"], self.request("broker?id=192-uk"))
+        self.assertIn("I’ve clicked the link", self.request(case=case_id, step="form_sent"))
+        self.request(case=case_id, step="link_failed")
+        self.assertEqual(self.status("192-uk"), "Confirmation link failed")
+        self.request(case=case_id, step="confirmed")
+        self.assertIn("Have they replied?", self.request("broker?id=192-uk"))
+        self.request(case=case_id, outcome="deleted")
+        self.assertEqual(self.status("192-uk"), "Deleted")
+
+    def test_reply_without_suggestions_asks_what_it_said(self):
+        self.finish_setup("cognism-uk")
+        mail.set_triage(False)
+        automation.drain_one()
+        message_id = self.sql("SELECT message_id FROM deliveries")[0][0].strip("<>")
+        FakeMailbox.messages["5"] = message(5, "We have deleted your data.", ref=message_id)
+        self.assertIn("1 new reply found", self.request(do="check_replies"))
+        self.assertIn("What did they say?", self.request("broker?id=cognism-uk"))
+        case_id = self.sql("SELECT id FROM cases")[0][0]
+        self.request(case=case_id, outcome="acknowledged")
+        self.assertEqual(self.status("cognism-uk"), "Sent")
+        self.assertIn("Nothing needed from you", self.request())
+
+    def test_names_are_escaped(self):
+        self.DETAILS = {**self.DETAILS, "first_name": "<img src=x>"}
+        self.finish_setup("cognism-uk")
+        for path in ("settings", "broker?id=cognism-uk", "setup"):
+            self.assertNotIn("<img src=x>", self.request(path))
+
+    def test_responses_block_outside_requests(self):
+        web = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        threading.Thread(target=web.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(web.server_close)
+        self.addCleanup(web.shutdown)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        base = f"http://127.0.0.1:{web.server_port}/api/hassio_ingress/abc/"
+        with opener.open(base + "app.css") as response:
+            self.assertNotIn(b"http", response.read())
+        with opener.open(base) as response:  # Redirects stay inside the Ingress path.
+            self.assertTrue(response.url.startswith(base + "setup"))
+            self.assertIn("default-src 'none'", response.headers["Content-Security-Policy"])
+            self.assertNotRegex(response.read().decode(), r'(?:href|src|action)="/')
+        with mock.patch.object(server, "INGRESS_PROXY", "172.30.32.2"), self.assertRaises(urllib.error.HTTPError) as error:
+            opener.open(base)
+        self.assertEqual(error.exception.code, 403)
+
+
+    def test_several_forms_become_one_task(self):
+        form = directory.BROKERS["192-uk"]
+        extra = {f"form-{n}": {**form, "id": f"form-{n}", "name": f"Form {n}", "route": f"https://example.org/{n}"} for n in range(3)}
+        with mock.patch.dict(directory.BROKERS, extra):
+            self.finish_setup("cognism-uk", forms=["192-uk", *extra])
+            page = self.request()
+            self.assertIn("1 thing needs you", page)
+            self.assertIn("4 forms to fill in", page)
+
+
+class SendResults(unittest.TestCase):
+    """Only errors after the message was handed over leave the delivery uncertain."""
+
+    OPTIONS = {"smtp_enabled": True, "smtp_host": "h", "smtp_port": 465, "smtp_security": "tls", "smtp_sender": "a@example.org", "smtp_username": "a", "smtp_password": "b"}
+
+    def attempt(self, connect=None, login=None, send=None):
+        with mock.patch.object(mail.smtplib, "SMTP_SSL", side_effect=connect) as smtp:
+            smtp.return_value.login.side_effect = login
+            smtp.return_value.send_message.side_effect = send
+            mail.send_email(self.OPTIONS, "b@example.org", "s", "b")
+
+    def test_kinds(self):
+        lib = mail.smtplib
+        for kind, failure in (
+            ("later", {"connect": TimeoutError()}), ("auth", {"login": lib.SMTPAuthenticationError(535, b"")}),
+            ("later", {"login": lib.SMTPAuthenticationError(454, b"")}), ("sender", {"send": lib.SMTPSenderRefused(550, b"", "a")}),
+            ("rejected", {"send": lib.SMTPRecipientsRefused({"b": (550, b"")})}), ("later", {"send": lib.SMTPRecipientsRefused({"b": (450, b"")})}),
+            ("rejected", {"send": lib.SMTPDataError(554, b"")}), ("later", {"send": lib.SMTPDataError(451, b"")}),
+        ):
+            with self.subTest(failure), self.assertRaises(mail.NotSent) as error:
+                self.attempt(**failure)
+            self.assertEqual(error.exception.kind, kind)
+        for failure in (TimeoutError(), lib.SMTPServerDisconnected()):
+            with self.assertRaises(OSError):
+                self.attempt(send=failure)
+
+
+class Charts(unittest.TestCase):
+    def test_running_totals_use_only_real_days(self):
+        day = lambda n: date(2026, 1, n)
+        self.assertEqual(charts.running_total([day(5), day(5), day(9)], day(5), day(20)), [(day(5), 2), (day(9), 3)])
+        self.assertIsNone(charts.over_time([], [], day(20)))
+        self.assertIsNone(charts.over_time([day(20)], [], day(20)))
+        chart = charts.over_time([day(5), day(5), day(9)], [day(12)], day(20))
+        self.assertIn("3 sent and 1 completed", chart)
+        self.assertIn('<th scope="row">12 Jan</th><td>3</td><td>1</td>', chart)
+
+
+class Directory(unittest.TestCase):
+    def test_every_country_has_brokers_without_duplicates(self):
+        for region in directory.COUNTRIES:
+            names = [broker["name"] for broker in directory.for_region(region)]
+            self.assertGreaterEqual(len(names), 9, region)
+            self.assertEqual(len(names), len(set(names)), region)
+
+    def test_every_route_is_complete(self):
+        for broker in directory.BROKERS.values():
+            with self.subTest(broker["id"]):
+                for key in ("name", "listing_type", "guidance", "route", "source", "checked", "relevance"):
+                    self.assertTrue(broker[key])
+                self.assertTrue(broker["route"].startswith("https://") and broker["source"].startswith("https://"))
+                self.assertTrue(all(region == "*" or region in directory.COUNTRIES for region in broker["regions"]))
+                if broker.get("email"):
+                    profile = {"first_name": "Sam", "last_name": "Test", "email": "sam@example.org", "region": "NZ"}
+                    self.assertNotIn("{", directory.message(broker, profile)[2])
 
 
 if __name__ == "__main__":
