@@ -292,7 +292,7 @@ def undo_reply(reply_id):
                WHERE r.rowid = ? AND r.triage_state = 'applied'""", (reply_id,)).fetchone()
         if not row or OUTCOMES[json.loads(row[1])["outcome"]][1] != row[3]:
             return None
-        db.execute("UPDATE replies SET triage_state = 'unclear', suggestion = NULL, previous = NULL WHERE rowid = ?", (reply_id,))
+        db.execute("UPDATE replies SET triage_state = 'asked', suggestion = NULL, previous = NULL WHERE rowid = ?", (reply_id,))
         store.set_status(db, row[0], row[2], "undone")
         return row[0]
 
@@ -401,7 +401,7 @@ def review_suggestion(reply_id, accept):
             settle_suggestions(db, case_id, reply_id)
         else:
             # The quote is forgotten, and the user is asked what the reply said instead.
-            db.execute("UPDATE replies SET suggestion = NULL, triage_state = 'unclear' WHERE rowid = ?", (reply_id,))
+            db.execute("UPDATE replies SET suggestion = NULL, triage_state = 'asked' WHERE rowid = ?", (reply_id,))
         return case_id
 
 

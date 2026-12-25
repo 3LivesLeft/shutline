@@ -155,7 +155,7 @@ class Handler(BaseHTTPRequestHandler):
         """Changes whenever Home would look different, so that an open page can refresh itself."""
         return "-".join(str(value) for value in (
             db.execute("SELECT COALESCE(MAX(id), 0) FROM events").fetchone()[0],
-            db.execute("SELECT COUNT(*) FROM replies WHERE triage_state IN ('pending', 'unclear')").fetchone()[0],
+            db.execute("SELECT COUNT(*) FROM replies WHERE triage_state IN ('pending', 'unclear', 'asked')").fetchone()[0],
             (store.get_state(db, "mail_problem") or {}).get("kind", ""), store.get_state(db, "reply_problem", ""),
             date.today().isoformat()))
 
@@ -483,6 +483,7 @@ def main():
     os.setgid(account.pw_gid)
     os.setuid(account.pw_uid)
     store.initialise()
+    mail.read_unclear_again()
     threading.Thread(target=automation.poll_send_queue, daemon=True).start()
     threading.Thread(target=mail.poll_replies, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8099), Handler).serve_forever()

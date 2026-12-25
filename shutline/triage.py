@@ -14,6 +14,7 @@ from html.parser import HTMLParser
 MAX_PART_BYTES = 256 * 1024
 MAX_TEXT = 12000
 MAX_QUOTE = 240
+RULES = 2  # Raise this when the rules change, so that unclear replies are read again.
 
 def _rx(*patterns):
     return re.compile("|".join(f"(?:{pattern})" for pattern in patterns), re.I)
@@ -40,11 +41,19 @@ MARKETING = (
     r"(?: (?:from|of|for|in|on|and|or|all|any|our|the|direct|third|party|third-party|data|sharing|marketing|associated|"
     r"profiling|emails?|mailings?|communications?|lists?|future|database|platform))*"
 )
+# Wider wording for "we hold nothing". Each form below still names the person or says "matching".
+KEEP = r"(?:hold|have|store|process|keep)(?: (?:or|and|nor) (?:hold|have|store|process|keep))?"
+HELD = rf"(?:(?:personal|contact|associated|related|business) )*{NOUN}(?:,? (?:and|or) (?:(?:personal|contact|associated|related|business) )*{NOUN})*"
+OURS = r"(?:in|on|within) (?:any of )?our (?:own |internal |entire )?(?:systems?|databases?|records|platform|files)"
+GIVEN = r"(?: (?:that )?you (?:have )?(?:provided|supplied|gave us|sent us)| provided)"
+PERSON = rf"(?:{YOURS}|this (?:name|email(?: address)?|person)|the (?:name|email(?: address)?|details|information|identifiers){GIVEN})"
 SEARCHED = r"(?:(?:have )?(?:searched|checked|reviewed) our (?:systems|records|databases?)(?: (?:using|for) [\w' ]{1,60})? (?:and|but) )?"
 LEAD = (
     r"(?:(?:dear|hi|hello|hey)(?: [\w'.-]+){0,3}, )?"
     r"(?:(?:as (?:you )?requested|following your (?:recent )?(?:request|email|objection)|further to your (?:request|email)|"
-    r"in response to your request|having (?:searched|checked) our (?:systems|records|database)), )?"
+    r"in response to your request|having (?:searched|checked) our (?:systems|records|database)|"
+    r"(?:based on|using) (?:the )?(?:\w+ ){0,2}(?:identifiers?|information|details|email address) (?:(?:that )?you (?:have )?)?(?:provided|supplied|gave us|sent us)|"
+    r"(?:after|following) (?:searching|checking|reviewing|a (?:\w+ )?(?:search|check|review) of) our (?:systems|records|databases?)),? )?"
     r"(?:(?:we|i) (?:" + SEARCHED + r")(?:can |am writing to |are writing to |are pleased to |would like to )?(?:now )?confirm (?:to you )?(?:that )?|"
     r"this (?:email |message |is )?(?:to )?confirms? (?:that )?|please (?:note|be advised) (?:that )?)?"
 )
@@ -59,6 +68,10 @@ COMPLETED_FORMS = {
             rf"and we no longer hold any {THINGS} about you))*",
             rf"we no longer (?:hold|have|store) any (?:of your )?{THINGS}(?: {YOU} you)?",
             r"your (?:data )?(?:erasure|deletion|removal) request (?:is|has been) (?:now )?completed?",
+            rf"{HAVE}completed your (?:data )?(?:erasure|deletion|removal) request",
+            rf"{HAVE}(?:processed|completed|actioned) your (?:\w+ )?request and (?:have )?{ADVERB}{ERASED} (?:all (?:of )?)?your {THINGS}(?: from {SYSTEMS})?",
+            rf"your (?:\w+ )?request {BEEN}(?:processed|completed|actioned) and (?:all (?:of )?)?your {THINGS} {BEEN}{ERASED}(?: from {SYSTEMS})?",
+            rf"{HAVE}{ERASED} (?:all |any )(?:the )?{THINGS} {YOU} {YOURS}(?: from {SYSTEMS})?",
         ],
         "suppressed": [
             rf"{HAVE}(?:suppressed|opted out|unsubscribed) (?:you|your (?:{THINGS}|email address)){MARKETING}",
@@ -76,6 +89,14 @@ COMPLETED_FORMS = {
             rf"(?:(?:we|i) )?{SEARCHED}(?:(?:we|i) )?(?:do|did|could) not (?:currently )?(?:hold|have|store|process|find|locate) (?:any |a )?(?:matching )?{THINGS} {YOU} {YOURS}(?: (?:in|on|within) {SYSTEMS})?",
             rf"(?:(?:we|i) )?{SEARCHED}(?:(?:we|i) )?(?:hold|have|found|could find) no (?:matching )?{THINGS} {YOU} {YOURS}(?: (?:in|on|within) {SYSTEMS})?",
             rf"(?:we|i)(?:'ve| have) (?:conducted|carried out|completed|done) (?:an? |our )?(?:\w+ )?(?:investigation|search|check|review)(?: to the best of our ability)?,? and (?:have )?found no (?:matching )?{THINGS} {YOU} (?:{YOURS}|{FOLLOWING})",
+            rf"(?:we|i) (?:do|did|could) not (?:currently )?(?:{KEEP}|find|locate|identify) any (?:matching )?{HELD} {YOU} {PERSON}(?: {OURS})?",
+            rf"(?:we|i) (?:do|did|could) not (?:currently )?(?:{KEEP}|find|locate|identify) any matching {HELD}(?: {OURS})?",
+            rf"(?:we|i) (?:currently )?(?:hold|have|found) no (?:matching )?{HELD} {YOU} {PERSON}(?: {OURS})?",
+            rf"(?:we|i) (?:currently )?(?:hold|have|found) no matching {HELD}(?: {OURS})?",
+            rf"(?:we|i)(?:'ve| have) (?:searched|checked|reviewed) our (?:systems|records|databases?) and (?:have )?(?:found no|(?:did|could) not find any) (?:matching )?{HELD} {YOU} {PERSON}",
+            rf"(?:we|i) (?:were|was|are|am) (?:unable|not able) to (?:find|locate|identify) any (?:matching )?{HELD} {YOU} {PERSON}(?: {OURS})?",
+            rf"there (?:is|are|was|were) no (?:matching )?{HELD} {YOU} {PERSON}(?: {OURS})?",
+            rf"your (?:name|details|email(?: address)?|data|information) (?:is|are) not (?:held |stored |present )?{OURS}",
             r"i(?:'ve| have) had a look and we have no record of you(?: in any of our databases)?",
             rf"(?:we|i) (?:were|was|are|am) (?:unable|not able) to (?:find|locate|identify) (?:any |a )?(?:matching )?{THINGS} {YOU} {YOURS}",
             rf"(?:(?:we|i) )?{SEARCHED}no (?:matching )?{THINGS} (?:was|were|could be) (?:found|located)(?: {YOU} {YOURS})?",
