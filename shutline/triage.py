@@ -14,7 +14,7 @@ from html.parser import HTMLParser
 MAX_PART_BYTES = 256 * 1024
 MAX_TEXT = 12000
 MAX_QUOTE = 240
-RULES = 3  # Raise this when the rules change, so that unclear replies are read again.
+RULES = 4  # Raise this when the rules change, so that unclear replies are read again.
 
 def _rx(*patterns):
     return re.compile("|".join(f"(?:{pattern})" for pattern in patterns), re.I)
@@ -48,6 +48,14 @@ OURS = r"(?:in|on|within) (?:any of )?our (?:own |internal |entire )?(?:systems?
 GIVEN = r"(?: (?:that )?you (?:have )?(?:provided|supplied|gave us|sent us)| provided)"
 PERSON = rf"(?:{YOURS}|this (?:name|email(?: address)?|person)|the (?:name|email(?: address)?|details|information|identifiers){GIVEN}|(?:the|your) provided (?:name|email(?: address)?|details|information|identifiers))"
 MATCHING = rf"(?:{YOU}|with|using|based on|that match(?:es)?)"
+# "We do not collect personal email addresses" is only a policy, so it counts only in front of a check of this address.
+EMAIL = r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
+EMAILED = rf"(?:your (?:personal )?email(?: address)?|(?:your email(?: address)? )?{EMAIL}(?: ?[<(\[](?:mailto:)?{EMAIL}[>)\]])?)"
+GATHER = r"(?:collect|store|index|hold|keep|process)"
+POLICY = (
+    rf"(?:[\w.'-]+(?: [\w.'-]+){{0,2}} is an? [\w -]{{1,60}}: )?we do not {GATHER}(?:(?:, | or |, or ){GATHER})* (?:personal|private|consumer) "
+    r"email addresses(?: from (?:consumer|personal|free|public) email (?:providers|services)(?: such as \w+(?:(?:, | or | and )\w+){0,3})?)?,? and "
+)
 SEARCHED = r"(?:(?:have )?(?:searched|checked|reviewed) our (?:systems|records|databases?)(?: (?:using|for) [\w' ]{1,60})? (?:and|but) )?"
 LEAD = (
     r"(?:(?:dear|hi|hello|hey)(?: [\w'.-]+){0,3}, )?"
@@ -99,6 +107,7 @@ COMPLETED_FORMS = {
             rf"(?:we|i) (?:(?:were|was|are|am) (?:unable|not able) to|(?:do|did|could|can) ?not) (?:find|locate|identify) (?:any|a) (?:matching )?{HELD} {MATCHING} {PERSON}(?: {OURS})?",
             rf"there (?:is|are|was|were) no (?:matching )?{HELD} {YOU} {PERSON}(?: {OURS})?",
             rf"your (?:name|details|email(?: address)?|data|information) (?:is|are) not (?:held |stored |present )?{OURS}",
+            rf"(?:{POLICY})?(?:we|i)(?:'ve| have) (?:checked|verified|confirmed) that {EMAILED} is not (?:held |stored |present |listed )?{OURS}",
             r"i(?:'ve| have) had a look and we have no record of you(?: in any of our databases)?",
             rf"(?:we|i) (?:were|was|are|am) (?:unable|not able) to (?:find|locate|identify) (?:any |a )?(?:matching )?{THINGS} {YOU} {YOURS}",
             rf"(?:(?:we|i) )?{SEARCHED}no (?:matching )?{THINGS} (?:was|were|could be) (?:found|located)(?: {YOU} {YOURS})?",

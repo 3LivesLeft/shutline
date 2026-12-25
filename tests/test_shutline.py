@@ -192,6 +192,29 @@ class TriageRules(unittest.TestCase):
             with self.subTest(more):
                 self.assertNotIn((triage.suggest(f"{self.NOT_FOUND} {more}") or {}).get("outcome"), COMPLETED)
 
+    ADDRESS_CHECKED = (
+        "Finder is a B2B email finder service: we do not collect, store or index personal email addresses from consumer email providers "
+        "such as Gmail, and we have checked that alex@example.org is not stored in our database.")
+
+    def test_the_address_was_checked_and_is_not_stored(self):
+        rest = ("We have nevertheless added it to our suppression list, so it will not be collected or shown in future. "
+                "As Finder does not store this address, it has never been sold or shared.")
+        self.assertEqual(triage.suggest(f"Dear Alex,\nThank you for your request.\n\n{self.ADDRESS_CHECKED} {rest}\n\nKind regards,\nThe Privacy Team"),
+                         {"outcome": "no_data", "quote": self.ADDRESS_CHECKED, "asks_details": False})
+        for text in ("We have checked that your email address is not in our database.",
+                     "We have checked that alex@example.org <mailto:alex@example.org> is not stored in our database."):
+            with self.subTest(text):
+                self.assertEqual(triage.suggest(text)["outcome"], "no_data")
+        for text in (
+            "We do not collect, store or index personal email addresses from consumer email providers such as Gmail.",  # Only a policy.
+            self.ADDRESS_CHECKED.replace("we have checked", "we will check"),
+            self.ADDRESS_CHECKED[:-1] + ", but your name is.",
+            self.ADDRESS_CHECKED + " However, we hold a profile under your name.",
+            self.ADDRESS_CHECKED + " We also hold your work email address.",
+        ):
+            with self.subTest(text):
+                self.assertNotIn((triage.suggest(text) or {}).get("outcome"), COMPLETED)
+
     def test_automatic_reply_that_points_to_a_form(self):
         redirect = ("If your query relates to the services we perform for our clients as set out in our Services Privacy Policy: "
                     "please exercise your rights under GDPR, including your right to access your personal information or opt-out of marketing, "
