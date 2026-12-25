@@ -933,8 +933,7 @@ def advanced_page(options, mailbox, manual, cases, query):
 {form(button("Check for replies", "do", "check_replies", "", busy="Checking your inbox.")) if mailbox else ""}</details>
 <details class="card" id="manual"{" open" if drafts else ""}><summary><h2>Requests you add yourself</h2></summary>{drafts}{form('<label>Organisation<input name="company" required maxlength="120"></label><label>Privacy email<input name="email" type="email" required maxlength="254"></label>' + button("Add request", "do", "add_case", ""), "./advanced", "fields")}</details>
 <details class="card" id="status"><summary><h2>Change a request’s status</h2></summary><p class="small">Use this if something was recorded wrongly.</p>{change}</details>
-<details class="card" id="remove"><summary><h2>Disconnect or delete</h2></summary><p class="small">Deleting your details stops every unsent message. Your request history stays.</p>{disconnect}{form(button("Delete my saved details", "do", "clear_details", ""))}</details>
-<details class="card" id="vpn"><summary><h2>VPN</h2></summary><p>{link_out("https://github.com/hassio-addons/app-tailscale", "Set up a Tailscale exit node")}</p></details></div>''', query)
+<details class="card" id="remove"><summary><h2>Disconnect or delete</h2></summary><p class="small">Deleting your details stops every unsent message. Your request history stays.</p>{disconnect}{form(button("Delete my saved details", "do", "clear_details", ""))}</details></div>''', query)
 
 
 def manual_draft(case, ready):

@@ -90,10 +90,6 @@ From 0.10 or earlier, Shutline keeps asking about each step until you choose **D
 
 Your details, requests, mail settings, waiting emails and replies are kept. Emails that you had already approved are still sent. Version 0.8.0 didn't record dates, so older requests show "Date not recorded" and are left out of the chart. The app now starts with Home Assistant on new installs. For an existing install, turn on **Start on boot** on the app's page.
 
-## VPN setup
-
-Install or reuse the [community Tailscale app](https://github.com/hassio-addons/app-tailscale). Enable `advertise_exit_node`, approve the advertised exit node in the Tailscale admin console, and select it in Tailscale on the phone, tablet or computer whose public internet traffic you want to route. The home connection becomes the point where that device's traffic exits to the internet.
-
 ## How the code is organised
 
 | File | Purpose |
