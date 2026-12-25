@@ -64,6 +64,7 @@ jobs:
           context: shutline
           platforms: ${{ matrix.platform }}
           push: ${{ needs.check.outputs.publish == 'true' }}
+          load: ${{ needs.check.outputs.publish != 'true' }}
           provenance: false
           tags: ${{ env.IMAGE }}:${{ needs.check.outputs.version }}-${{ matrix.arch }}
           labels: |
@@ -78,6 +79,20 @@ jobs:
             org.opencontainers.image.licenses=MIT
             org.opencontainers.image.version=${{ needs.check.outputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
+      # The app only answers Home Assistant's own proxy, so a refusal (403) shows that it started.
+      # Home Assistant always provides /data.
+      - name: Start the app
+        env:
+          TAG: ${{ needs.check.outputs.version }}-${{ matrix.arch }}
+        run: |
+          docker run -d --name app -v /data -p 8099:8099 "$IMAGE:$TAG"
+          for _ in $(seq 20); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8099/ || true)
+            [ "$code" = 403 ] && exit 0
+            sleep 1
+          done
+          docker logs app
+          exit 1
   publish:
     needs: [check, build]
     if: needs.check.outputs.publish == 'true'

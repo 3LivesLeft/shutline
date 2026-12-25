@@ -1,0 +1,40 @@
+# Saves the image's download count for the README badge. GitHub has no API for this number, so it is
+# read from the package's public page. If that page changes, the job fails and the badge keeps its last value.
+name: Downloads
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  push:
+    branches: [main]
+    paths: [".github/workflows/downloads.yml"]
+  pull_request:
+    paths: [".github/workflows/downloads.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: downloads
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the count
+        run: |
+          curl -fsSL --retry 3 https://github.com/3LivesLeft/shutline/pkgs/container/shutline -o "$RUNNER_TEMP/page.html"
+          python3 - "$RUNNER_TEMP/page.html" > "$RUNNER_TEMP/downloads.json" <<'PY'
+          import json, re, sys
+          page = open(sys.argv[1], encoding="utf-8").read()
+          count = int(re.search(r'Total downloads</span>\s*<h3 title="([\d,]+)"', page)[1].replace(",", ""))
+          text = str(count) if count < 1000 else f"{count / 1000:.1f}k" if count < 999950 else f"{count / 1e6:.1f}M"
+          print(json.dumps({"schemaVersion": 1, "label": "downloads", "message": text, "color": "0b7363"}))
+          PY
+          cat "$RUNNER_TEMP/downloads.json"
+      # The badges branch holds only this file, so main's history stays clean.
+      - name: Save it
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          blob=$(git hash-object -w "$RUNNER_TEMP/downloads.json")
+          tree=$(printf '100644 blob %s\tdownloads.json\n' "$blob" | git mktree)
+          git push --force origin "$(git commit-tree "$tree" -m "Update the download count"):refs/heads/badges"
