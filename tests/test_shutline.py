@@ -914,6 +914,93 @@ class LateReplies(FirstRun):
         found = [json.loads(row[0])["outcome"] if row[0] else None for row in self.sql("SELECT suggestion FROM replies ORDER BY rowid")]
         self.assertEqual(found, [None, "deleted"])
 
+    EXTRA = {"other_emails": "old@example.test\n\n OLD@example.test \nwork@example.test", "phones": "+44 20 7946 0000"}
+
+    def add_extra(self, **extra):
+        return self.request("settings", do="save_details", **{**self.DETAILS, **(extra or self.EXTRA)})
+
+    def approve_more(self, *case_ids):
+        page = self.request("more")
+        keys = dict((case_id, key) for key, case_id in re.findall(r'name="more" value="((\d+):[0-9a-f]{64})"', page))
+        return self.request("more", do="more", more=[keys[str(case_id)] for case_id in case_ids], shown=re.findall(r'name="shown" value="(\d+)"', page))
+
+    def test_new_details_go_out_once_after_approval(self):
+        case_id = self.start(5, "cognism-uk")["cognism-uk"]
+        self.add_extra()
+        with store.connect() as db:
+            self.assertEqual(store.read_profile(db)["other_emails"], ["old@example.test", "work@example.test"])
+        automation.drain_one()
+        self.send.assert_not_called()
+        self.assertIn("about your new details?", self.request())
+        self.assertIn("2 other email addresses and 1 phone number", self.request("more"))
+        self.approve_more(case_id)
+        automation.drain_one()
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+        body = self.send.call_args.args[3]
+        for line in ("Other email: old@example.test", "Other email: work@example.test", "Phone: +44 20 7946 0000"):
+            self.assertIn(line, body)
+        self.assertEqual(self.send.call_args.kwargs["reply_to"], self.sql("SELECT message_id FROM deliveries")[0][0])
+        self.assertIn("Nothing new to share", self.request("more"))
+        # Only the detail they have not had is offered next.
+        self.add_extra(**{**self.EXTRA, "other_names": "Former Name"})
+        with store.connect() as db:
+            body = automation.load_cases(db)[0]["addition"][3]
+        self.assertIn("Other name: Former Name", body)
+        self.assertNotIn("old@example.test", body)
+
+    def test_unticked_or_uncertain_details_are_not_offered_again(self):
+        cases = self.start(5, "cognism-uk", "databroker-uk")
+        self.add_extra()
+        self.approve_more(cases["cognism-uk"])
+        self.send.side_effect = TimeoutError
+        automation.drain_one()
+        self.send.side_effect = None
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+        self.assertIn("Nothing new to share", self.request("more"))
+
+    def test_pause_changes_and_stale_pages_stop_new_details(self):
+        case_id = self.start(5, "cognism-uk")["cognism-uk"]
+        self.add_extra()
+        self.assertIn("The messages changed", self.request("more", do="more", more=f"{case_id}:{'0' * 64}"))
+        self.approve_more(case_id)
+        self.request(do="pause")
+        automation.drain_one()
+        self.add_extra(phones="+44 20 7946 0001")
+        self.request(do="resume")
+        automation.drain_one()
+        self.send.assert_not_called()
+        self.assertEqual(self.sql("SELECT * FROM additions"), [])
+
+    def test_new_details_restart_the_wait_and_reopen_a_finished_request(self):
+        case_id = self.start(30, "cognism-uk")["cognism-uk"]
+        self.request(case=case_id, outcome="deleted")
+        self.add_extra()
+        page = self.request("more")
+        self.assertIn("open it again", page)
+        self.assertNotRegex(page, r'name="more"[^>]* checked')
+        self.approve_more(case_id)
+        automation.drain_one()
+        self.assertEqual((self.status("cognism-uk"), self.late()), ("Sent", {}))
+        ref = self.sql("SELECT message_id FROM additions")[0][0].strip("<>")
+        FakeMailbox.messages["5"] = message(5, "We have deleted your data.", ref=ref)
+        self.request(do="check_replies")
+        self.assertIn("Yes, mark as deleted", self.request("broker?id=cognism-uk"))
+
+    def test_extra_details_are_in_first_messages_and_checked(self):
+        self.request("setup", do="save_details", **{**self.DETAILS, **self.EXTRA})
+        with store.connect() as db:
+            profile = store.read_profile(db)
+        body = directory.message(directory.BROKERS["cognism-uk"], profile)[2]
+        self.assertIn("\nOther email: old@example.test\nOther email: work@example.test\nPhone: +44 20 7946 0000\n", body)
+        self.start(0, "cognism-uk")
+        self.add_extra()
+        for bad in ({"other_emails": "not an email"}, {"phones": "call me"}, {"other_names": "\n".join(map(str, range(11)))}):
+            self.assertIn("Check your details", self.add_extra(**bad))
+            with store.connect() as db:
+                self.assertEqual(store.read_profile(db), profile)
+
     def test_an_acknowledgement_does_not_restart_the_wait(self):
         case_id = self.start(30, "cognism-uk")["cognism-uk"]
         self.request(case=case_id, outcome="acknowledged")

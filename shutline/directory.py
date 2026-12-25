@@ -16,6 +16,10 @@ def _load(name):
 
 BROKERS = {broker["id"]: broker for broker in _load("brokers.json")}
 COUNTRIES = dict(_load("countries.json"))
+EXTRA_LABELS = {
+    "other_emails": ("Other email", "other email address", "other email addresses"), "phones": ("Phone", "phone number", "phone numbers"),
+    "other_names": ("Other name", "other name", "other names"), "addresses": ("Address", "postal address", "postal addresses"),
+}
 FIELD_NAMES = {"first_name": "name", "last_name": "name", "email": "email address", "region": "country"}
 
 
@@ -40,15 +44,26 @@ def for_case(broker_id, request_url):
     return next((b for b in BROKERS.values() if request_url and b["route"] == request_url), None)
 
 
+def extra_lines(profile):
+    """The optional details as they appear in a message, one per line."""
+    return [f"{label}: {value}" for key, (label, *_) in EXTRA_LABELS.items() for value in profile.get(key, ())]
+
+
 def message(broker, profile):
     """Return (recipient, subject, body) exactly as they would be sent."""
     details = {**profile, "country": country(profile["region"])}
+    details["email"] = "\n".join([profile["email"], *extra_lines(profile)])  # Templates end a line with the email address.
     return address(broker["email"]), SUBJECT, broker["email_template"].format_map(details)
 
 
-def shared_details(broker):
+def shared_details(broker, body):
     """Name the personal details in a message, taken from the message itself."""
-    names = {**FIELD_NAMES, "country": "country"}
+    names = {**FIELD_NAMES, "region": "country", "country": "country"}
     used = {names[field] for _, field, _, _ in Formatter().parse(broker["email_template"]) if field}
-    words = [name for name in ("name", "email address", "country") if name in used]
+    words = [name for name in ("name", "email address", "country") if name in used] + extra_words(body)
     return "your " + (", ".join(words[:-1]) + " and " + words[-1] if len(words) > 1 else words[0])
+
+
+def extra_words(body):
+    counts = [(sum(line.startswith(label + ": ") for line in body.splitlines()), one, many) for label, one, many in EXTRA_LABELS.values()]
+    return [f"{count} {one if count == 1 else many}" for count, one, many in counts if count]

@@ -20,10 +20,21 @@ document.addEventListener("submit", event => {
 // Coming back with the browser's Back button shows a page that can be used again.
 addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
 
+// Check lists with one item per line before they are sent, so nothing typed is lost.
+document.querySelectorAll("textarea[data-lines]").forEach(area => {
+    const line = new RegExp(`^${area.dataset.lines}$`);
+    const check = () => {
+        const lines = area.value.split("\n").map(text => text.trim()).filter(Boolean);
+        area.setCustomValidity(lines.length > 10 ? "Add up to 10." : lines.every(text => line.test(text)) ? "" : area.dataset.problem);
+    };
+    area.addEventListener("input", check);
+    area.form.addEventListener("focusout", check);
+});
+
 // Keep half-finished setup answers if the page is refreshed. They leave the browser when the form is sent.
 document.querySelectorAll("form.draft").forEach(form => {
     const key = "shutline-" + (form.querySelector("[data-email], [name=form]") ? "brokers" : "details");
-    const inputs = [...form.querySelectorAll("input:not([type=hidden]):not([type=password]), select")];
+    const inputs = [...form.querySelectorAll("input:not([type=hidden]):not([type=password]), select, textarea")];
     const id = input => input.id || input.name;
     try {
         const saved = JSON.parse(sessionStorage.getItem(key) || "{}");

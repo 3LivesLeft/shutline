@@ -320,11 +320,13 @@ def sync_replies(check_connection=False):
             settings = store.mailbox_settings(db)
             known = dict(db.execute(
                 """SELECT message_id, case_id FROM deliveries WHERE message_id IS NOT NULL AND state = 'accepted'
-                   UNION SELECT message_id, case_id FROM reminders WHERE message_id IS NOT NULL AND state IN ('accepted', 'review')"""
+                   UNION SELECT message_id, case_id FROM reminders WHERE message_id IS NOT NULL AND state IN ('accepted', 'review')
+                   UNION SELECT message_id, case_id FROM additions WHERE message_id IS NOT NULL AND state IN ('accepted', 'review')"""
             ))
             use_triage = store.triage_enabled(db)
             sent = {}
-            for case_id, body in db.execute("SELECT case_id, body FROM approvals UNION ALL SELECT case_id, body FROM reminders"):
+            for case_id, body in db.execute("""SELECT case_id, body FROM approvals UNION ALL SELECT case_id, body FROM reminders
+                    UNION ALL SELECT case_id, body FROM additions WHERE state != 'skipped'"""):
                 sent[case_id] = sent.get(case_id, "") + "\n" + body
             settled = set(db.execute("SELECT case_id, message_key FROM replies WHERE triage_state IS NOT NULL"))
             still_open = {row[0] for row in db.execute(

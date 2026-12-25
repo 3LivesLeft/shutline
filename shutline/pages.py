@@ -38,10 +38,12 @@ MESSAGES = {
     "cancelled": "That email won’t be sent.", "paused": "Sending is paused.", "resumed": "Sending is on again.",
     "mail_saved": "Mail settings saved.", "test_ok": "Both checks passed. Your email is working.",
     "added": "Added.", "reminded": "Approved. Your reminders will be sent in the background.", "waiting": "OK. Shutline will check again in two weeks.",
-    "reminder_cancelled": "That reminder won’t be sent.", "sent": "Sent.", "suggest_on": "Suggested outcomes are on.", "suggest_off": "Suggested outcomes are off.",
+    "reminder_cancelled": "That reminder won’t be sent.", "added_details": "Approved. Your new details will be sent in the background.",
+    "cancel_addition": "Those details won’t be sent to this broker.", "saved_more": "Your details are saved. Choose who should get the new ones.", "sent": "Sent.", "suggest_on": "Suggested outcomes are on.", "suggest_off": "Suggested outcomes are off.",
 }
 ERRORS = {
     "invalid": "Something in that form wasn’t right. Check it and try again.",
+    "details": "Check your details. Each email address and phone number needs its own line, with up to 10 of each.",
     "stale": "The messages changed since you opened this page. Check them again below. Nothing was sent.",
     "nothing": "Tick at least one broker to start.",
     "check_network": "Couldn’t reach your mailbox. Shutline will try again in 15 minutes.",
@@ -146,7 +148,19 @@ def setup_page(number, name, content, query):
 <main id="main" class="{"" if number == 3 else "slim"}">{notice(query)}{content}</main>''')
 
 
+EXTRA_HELP = {"other_emails": "Other email addresses", "phones": "Phone numbers", "other_names": "Other names you’ve used", "addresses": "Postal addresses"}
+
+
+CHECKS = {
+    "other_emails": ' inputmode="email" autocapitalize="off" spellcheck="false" data-lines="[^\\s@]+@[^\\s@]+" data-problem="Put one complete email address on each line."',
+    "phones": ' data-lines="[+0-9 ().\\-]{5,30}" data-problem="Put one phone number on each line, using only numbers and + ( ) . -"',
+}
+
+
 def detail_fields(profile):
+    extras = "".join(
+        f'<label>{label}<textarea name="{key}" rows="{max(2, len(profile.get(key, ())))}" maxlength="2100"{CHECKS.get(key, "")}>{e(chr(10).join(profile.get(key, ())))}</textarea></label>'
+        for key, label in EXTRA_HELP.items())
     region = profile.get("region", "")
     options = "".join(
         f'<option value="{code}"{" selected" if code == region else ""}>{e(name)}</option>' for code, name in directory.COUNTRIES.items())
@@ -157,7 +171,10 @@ def detail_fields(profile):
 <label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" required aria-describedby="email-help" value="{e(profile.get("email", ""))}"></label>
 <p class="help" id="email-help">Use the address companies are most likely to have.</p>
 <label>Country<select name="region" autocomplete="country" required aria-describedby="country-help"><option value="">Choose your country</option>{options}</select></label>
-<p class="help" id="country-help">This decides which brokers we show you.</p>'''
+<p class="help" id="country-help">This decides which brokers we show you.</p>
+<details class="more"{" open" if any(profile.get(key) for key in EXTRA_HELP) else ""}><summary>Other details (optional)</summary><div class="fields">
+<p class="small">Brokers may hold an old email address or name. Everything you add here goes in the messages you approve, so add only what you’re happy to share. Put each one on its own line.</p>
+{extras}</div></details>'''
 
 
 def setup_details(profile, query):
@@ -301,7 +318,7 @@ def approval_form(brokers, profile, options, setup, tracked=0):
             sender, recipient, subject, body, signature = automation.snapshot(broker, profile, options)
             emails.append(f'''<li>{shown}<input type="checkbox" id="b-{key}" name="approve" value="{key}:{signature}" checked data-email>
 <div class="grow"><h3><label for="b-{key}">{name}</label></h3><p class="small">{why}</p>
-<p class="small ink"><strong>Will receive:</strong> {e(directory.shared_details(broker))}</p>
+<p class="small ink"><strong>Will receive:</strong> {e(directory.shared_details(broker, body))}</p>
 <details class="more"><summary>Read the exact message</summary>{message_box(sender, recipient, subject, body)}
 <p class="small">{link_out(broker["source"], "Where this address comes from")}</p></details></div></li>''')
         else:
@@ -385,6 +402,11 @@ def needs_list(view):
             symbol, label, url = "send", "Review", "./approve"
             heading = f"Approve {plural(emails, 'message')}" if emails else f"{plural(count, 'broker')} to review"
             text = "Something changed, so we need your OK again." if need["held"] else "Nothing is sent until you say so."
+        elif kind == "additions":
+            count, first = len(need["cases"]), e(need["cases"][0]["company"])
+            symbol, label, url = "send", "Review", "./more"
+            heading = f"Tell {first if count == 1 else f'{count} brokers'} about your new details?"
+            text = "You added details after your request was sent."
         elif kind == "reminders":
             count, first = len(need["cases"]), e(need["cases"][0]["company"])
             symbol, label, url = "clock", "Review reminder" + ("s" if count > 1 else ""), "./reminders"
@@ -463,11 +485,17 @@ EVENTS = {
     "cancelled": ("x", "You stopped the email to {0}", "You stopped this email"),
     "waiting": ("clock", "You gave {0} two more weeks", "You gave them two more weeks"),
     "reminder_approved": ("ok", "You approved a reminder to {0}", "You approved a reminder"),
-    "reminded": ("send", "Your reminder to {0} was sent", "Reminder sent"),
+    "reminder_sent": ("send", "Your reminder to {0} was sent", "Reminder sent"),
     "reminder_uncertain": ("you", "We couldn’t confirm your reminder to {0} was sent", "We couldn’t confirm the reminder was sent. Shutline won’t send it again"),
     "reminder_rejected": ("x", "Your reminder to {0} wasn’t accepted", "Your email provider couldn’t deliver the reminder"),
     "reminder_held": ("you", "Your reminder to {0} was stopped because something changed", "The reminder was stopped because something changed"),
     "reminder_cancelled": ("x", "You stopped the reminder to {0}", "You stopped the reminder"),
+    "addition_approved": ("ok", "You approved sending more details to {0}", "You approved sending more details"),
+    "addition_sent": ("send", "Your new details were sent to {0}", "New details sent"),
+    "addition_uncertain": ("you", "We couldn’t confirm your new details reached {0}", "We couldn’t confirm the new details were sent. Shutline won’t send them again"),
+    "addition_rejected": ("x", "Your new details for {0} weren’t accepted", "Your email provider couldn’t deliver the new details"),
+    "addition_held": ("you", "The follow-up to {0} was stopped because something changed", "The follow-up was stopped because something changed"),
+    "addition_cancelled": ("x", "You stopped the follow-up to {0}", "You stopped the follow-up"),
     "reply": ("mail", "{0} replied", "Reply received"),
     "acknowledged": ("mail", "{0} has your request", "They have your request. No outcome yet"),
     "details_changed": ("you", "You changed your details", ""),
@@ -586,6 +614,16 @@ def outcome_choices(case, legend):
     return form(f'<input type="hidden" name="case" value="{case["id"]}"><fieldset class="stack"><legend>{legend}</legend>{options}</fieldset>')
 
 
+def follow_up_card(case):
+    """Details added after the request was sent."""
+    if any(item["state"] == "queued" for item in case["additions"]):
+        return f'''<section class="card focus"><h2>New details waiting to send</h2><p>Your approved follow-up goes out in the background.</p>
+{form(f'<input type="hidden" name="case" value="{case["id"]}">' + button("Don’t send this", "step", "cancel_addition", ""))}</section>'''
+    if case["addition"]:
+        return '<section class="card focus"><h2>Share your new details?</h2><p>You added details after this request was sent.</p><a class="button primary" href="./more">Review</a></section>'
+    return ""
+
+
 def task_card(case):
     """The next step for this request, with one main action."""
     status, broker, name = case["status"], case["broker"] or {}, e(case["company"])
@@ -659,6 +697,28 @@ def reminder_key(case):
     return f"{case['id']}:{automation.fingerprint(f'reminder-{case['id']}', *case['proposal'])}"
 
 
+def addition_key(case):
+    return f"{case['id']}:{automation.fingerprint(f'addition-{case['id']}', *case['addition'])}"
+
+
+def more_page(cases, query):
+    """Offer details added in Settings to brokers that already have a request."""
+    back = f'<a class="back" href="./">{icon("back", 18)}Home</a>'
+    if not cases:
+        return shell("Home", "New details", back + title("Nothing new to share") + '<a class="button primary" href="./">Back to Home</a>', query)
+    def item(case):
+        words = directory.extra_words(case["addition"][3])
+        shares = ", ".join(words[:-1]) + " and " + words[-1] if len(words) > 1 else words[0]
+        finished = '<p class="small">You’ve stopped waiting for this one. Tick it to send more details and open it again.</p>' if case["status"] == "No reply" else '<p class="small">This request is finished. Tick it to send more details and open it again.</p>' if case["status"] != "Sent" else ""
+        return f'''<li><input type="hidden" name="shown" value="{case["id"]}"><input type="checkbox" id="m-{case["id"]}" name="more" value="{addition_key(case)}"{" checked" if case["status"] == "Sent" else ""}>
+<div class="grow"><h3><label for="m-{case["id"]}">{e(case["company"])}</label></h3><p class="small ink"><strong>Will also receive:</strong> {e(shares)}</p>{finished}
+<details class="more"><summary>Read the exact message</summary>{message_box(*case["addition"])}</details></div></li>'''
+    items = "".join(item(case) for case in cases)
+    return shell("Home", "New details", back + title("Share your new details?", "They help a broker find more records about you, but they also tell it more. Tick the ones you want to tell.") + form(
+        f'''<section><h2 class="hidden">Brokers</h2><ul class="card rows ticks">{items}</ul></section>{button("Save and send", "do", "more")}
+<p class="small">Each message goes in the same email thread as your request. The same details are never sent to a broker twice.</p>''', "./more", "narrow"), query)
+
+
 def reminders_page(cases, query):
     back = f'<a class="back" href="./">{icon("back", 18)}Home</a>'
     if not cases:
@@ -669,7 +729,7 @@ def reminders_page(cases, query):
 <p class="small"><a href="{case_url(case)}">They did answer</a></p></div></li>''' for case in cases)
     return shell("Home", "Reminders", back + title("Send a reminder?", "Look in your inbox and spam folder first. Untick anyone you want to give two more weeks.") + form(
         f'''<section><h2 class="hidden">Brokers</h2><ul class="card rows ticks">{items}</ul></section>{button("Save and send reminders", "do", "remind")}
-<p class="small">Each broker gets one reminder at most. It shares only what was in your first message.</p>''', "./reminders", "narrow"), query)
+<p class="small">Each broker gets one reminder at most. It shares only what you’ve already sent them.</p>''', "./reminders", "narrow"), query)
 
 
 def timeline(case, events):
@@ -687,7 +747,9 @@ def broker_page(broker, case, events, approval, pending, profile, options, query
 <p>{tag(state, case["status"] if case else "")} {e(broker["listing_type"]) if broker else "Added by you"}</p></div>'''
     main, side = "", ""
     if case:
-        main += task_card(case)
+        main += follow_up_card(case) + task_card(case)
+        if not case["email"] and case["group"] not in ("completed", "refused", "closed") and directory.extra_lines(profile):
+            main += '<section class="card"><h2>Your other details</h2><p>You’ve added other emails, phone numbers, names or addresses. This form may need a separate request for each one.</p></section>'
         side += timeline(case, events)
     elif pending:
         main += f'<section class="card focus"><h2>{"Approve this message" if broker.get("email") else "Add this form"}</h2><p>Nothing is sent until you approve it.</p><a class="button primary" href="./approve">Review</a></section>'
@@ -696,7 +758,7 @@ def broker_page(broker, case, events, approval, pending, profile, options, query
     if approval:
         sender, recipient, subject, body = approval
         waiting = case and case["status"] == "Queued"
-        shared = f'<p class="small ink"><strong>{"Will share" if waiting else "Shared"}:</strong> {e(directory.shared_details(broker))}</p>' if broker and broker.get("email") else ""
+        shared = f'<p class="small ink"><strong>{"Will share" if waiting else "Shared"}:</strong> {e(directory.shared_details(broker, body))}</p>' if broker and broker.get("email") else ""
         main += f'<section class="card"><h2>{"Approved message" if waiting else "Your message"}</h2>{shared}{message_box(sender, recipient, subject, body)}</section>'
     elif case and case["delivery"]:
         main += '<section class="card"><h2>Your message</h2><p class="soft">An older version of Shutline sent this and didn’t save a copy. Look in your Sent folder.</p></section>'
@@ -706,6 +768,8 @@ def broker_page(broker, case, events, approval, pending, profile, options, query
     if case and case["reminder"]:
         sent = case["reminder"]
         main += f'''<section class="card"><h2>{"Approved" if sent["state"] == "queued" else "Your"} reminder</h2>{message_box(sent["sender"], sent["recipient"], sent["subject"], sent["body"])}</section>'''
+    for item in case["additions"] if case else ():
+        main += f'''<section class="card"><h2>{"Approved follow-up" if item["state"] == "queued" else "Details you added"}</h2>{message_box(item["sender"], item["recipient"], item["subject"], item["body"])}</section>'''
     if broker:
         checked = date.fromisoformat(broker["checked"])
         side += f'''<section class="card"><h2>About this broker</h2><p class="small">{e(broker.get("relevance", broker["guidance"]))} Being listed here doesn’t mean it holds your data.</p>
