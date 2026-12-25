@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://shutline.net/sitemap.xml

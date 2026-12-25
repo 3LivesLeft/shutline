@@ -2,6 +2,8 @@
 
 Shutline asks data brokers to remove your personal data. Enter your details once, connect your email and press start. Shutline sends the requests from your own address, reads the replies, records the outcomes and follows up. It asks you only for what it can't do.
 
+Shutline is free and open source under the [MIT licence](LICENSE), and [contributions are welcome](CONTRIBUTING.md).
+
 Your data stays in the app's private folder on your Home Assistant device. Shutline contacts only your email provider. It has no account, analytics or outside assets.
 
 ## Install on Home Assistant OS
@@ -88,6 +90,21 @@ Install or reuse the [community Tailscale app](https://github.com/hassio-addons/
 | `store.py` | Database, event history and upgrades |
 | `directory.py`, `brokers.json`, `countries.json` | Brokers and messages |
 
+## Website
+
+`site/` is the one-page website for [shutline.net](https://shutline.net/). It is plain HTML and CSS with no build step. To preview it, run `python3 -m http.server -d site`. When `brokers.json` changes, update the broker list in `site/index.html` too.
+
+- **Cloudflare Pages:** connect this repository, leave the build command empty and set the output directory to `site`.
+- **GitHub Pages:** choose **GitHub Actions** under **Settings → Pages**, then run the **Website** workflow.
+
+## Contributing
+
+Contributions are welcome, and many don't need code: suggest a broker, report a reply that Shutline misread, or improve the wording. [How to contribute](CONTRIBUTING.md).
+
 ## Run the tests
 
 `python3 -m unittest discover -s tests` needs only the Python standard library and sends no email.
+
+## Licence
+
+[MIT](LICENSE). The website's fonts, Funnel Display and Funnel Sans, have [their own open licence](site/assets/fonts-license.txt).

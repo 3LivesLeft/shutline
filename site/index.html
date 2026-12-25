@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shutline: free data broker removal for Home Assistant</title>
+<meta name="description" content="Shutline is a free, open source Home Assistant app that asks data brokers to delete your personal data. It emails them from your own address, reads the replies and follows up.">
+<link rel="canonical" href="https://shutline.net/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#66fbb5">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Shutline">
+<meta property="og:url" content="https://shutline.net/">
+<meta property="og:title" content="Get data brokers to delete your details">
+<meta property="og:description" content="A free, open source Home Assistant app that sends the removal requests, reads the replies and follows up.">
+<meta property="og:image" content="https://shutline.net/assets/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Shutline: get data brokers to delete your details. Shutters closing over a person’s contact details.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preload" href="assets/funnel-display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/funnel-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js" defer></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://shutline.net/#website",
+      "url": "https://shutline.net/",
+      "name": "Shutline",
+      "inLanguage": "en"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://shutline.net/#app",
+      "name": "Shutline",
+      "url": "https://shutline.net/",
+      "description": "A free, open source Home Assistant app that asks data brokers to remove your personal data, reads their replies and follows up.",
+      "applicationCategory": "SecurityApplication",
+      "operatingSystem": "Home Assistant OS",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "image": "https://shutline.net/assets/social.png",
+      "screenshot": "https://shutline.net/assets/dashboard.webp",
+      "installUrl": "https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2F3LivesLeft%2Fshutline",
+      "license": "https://github.com/3LivesLeft/shutline/blob/main/LICENSE",
+      "sameAs": "https://github.com/3LivesLeft/shutline"
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <a class="brand" href="#main" aria-label="Shutline home">
+    <svg viewBox="50 74 156 108" width="38" height="26" aria-hidden="true"><path d="M83 74h122l-36 46H50zM87 136h118v46H51z"/></svg>
+    Shutline
+  </a>
+  <nav aria-label="Main">
+    <a href="#how">How it works</a>
+    <a href="#privacy">Privacy</a>
+    <a href="#brokers">Brokers</a>
+    <a href="#questions">Questions</a>
+    <a href="https://github.com/3LivesLeft/shutline">GitHub</a>
+  </nav>
+  <a class="button small" href="#install">Install</a>
+</header>
+
+<main id="main">
+
+<section class="hero">
+  <div class="pitch">
+    <h1>Get data brokers to delete your details</h1>
+    <p class="lead">Shutline is a free, open source app for Home Assistant. It emails removal requests from your own address, reads the replies and follows up, so you don’t have to.</p>
+    <p class="actions">
+      <a class="button" href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2F3LivesLeft%2Fshutline">Add to Home Assistant</a>
+      <a class="text" href="https://github.com/3LivesLeft/shutline">View the source</a>
+    </p>
+  </div>
+  <div class="shutter" role="img" aria-label="Illustration: a made-up person’s contact details, with shutters closing over them one at a time as a request is sent to each data broker.">
+    <div><span>Alex Morgan</span><b>Sent to Apollo</b></div>
+    <div><span>alex@example.com</span><b>Sent to RocketReach</b></div>
+    <div><span>Works in finance</span><b>Sent to Lusha</b></div>
+    <div><span>07700 900142</span></div>
+    <div><span>14 Orchard Road</span></div>
+    <div><span>Moved house in May</span></div>
+  </div>
+</section>
+
+<section class="why">
+  <h2>You can ask them yourself. It just never ends.</h2>
+  <div class="columns">
+    <p>Data brokers collect names, email addresses, phone numbers and job histories, then sell or publish them. Most have an official way to ask for removal. Finding each one, writing to it, checking for an answer and asking again when your details reappear is the tedious part.</p>
+    <p>That part is a job for a small computer that’s always on. If you run Home Assistant, you already own one.</p>
+  </div>
+  <ul class="reasons">
+    <li><h3>It’s free and open source</h3><p>No subscription, no trial and no paid tier. Anyone can read, change and share the code under the MIT licence.</p></li>
+    <li><h3>You stay in charge of your data</h3><p>There’s no Shutline account and no Shutline server. Your details stay on your Home Assistant device until a request needs them.</p></li>
+    <li><h3>Requests come from you</h3><p>Brokers get a normal email from your own address, and the whole conversation stays in your mailbox.</p></li>
+    <li><h3>It keeps going</h3><p>It sends a reminder when nobody answers, and asks again about six months after a request is finished.</p></li>
+  </ul>
+</section>
+
+<section class="how" id="how">
+  <h2>Three steps, then it runs itself</h2>
+  <ol class="setup">
+    <li>
+      <h3>Say who you are</h3>
+      <p>Your name, email and country are enough to start. Add old addresses or phone numbers if you want brokers to look for those too.</p>
+      <img src="assets/details.webp" width="780" height="1440" loading="lazy" alt="Shutline’s first setup step, asking for first name, last name, email address and country">
+    </li>
+    <li>
+      <h3>Connect your email</h3>
+      <p>Pick Gmail, iCloud, Yahoo, Fastmail or another provider and paste an app password. Shutline checks that it works.</p>
+      <img src="assets/email.webp" width="780" height="1440" loading="lazy" alt="Shutline’s second setup step, a list of email providers to connect">
+    </li>
+    <li>
+      <h3>Review and start</h3>
+      <p>See every broker, why it’s listed and what it will receive. Untick any you don’t want to contact, then press start.</p>
+      <img src="assets/review.webp" width="780" height="1440" loading="lazy" alt="Shutline’s third setup step, a list of brokers with the details each will receive and a link to read the exact message">
+    </li>
+  </ol>
+
+  <h3 class="line-title">What happens to each request</h3>
+  <ol class="line">
+    <li><b>Day 0</b><p>Your request goes out from your own address.</p></li>
+    <li><b>Every 15 min</b><p>Shutline looks for a reply and records what it says.</p></li>
+    <li><b>Day 30</b><p>No answer? It sends one reminder in the same thread.</p></li>
+    <li><b>2 weeks later</b><p>Still nothing? It asks you what to do next.</p></li>
+    <li><b>6 months on</b><p>After a finished request, it asks the broker again.</p></li>
+  </ol>
+</section>
+
+<section class="mail">
+  <div class="out">
+    <h2>Read the requests before you start</h2>
+    <p>You approve the first requests yourself. This is the message Apollo would get from someone called Alex. After that, Shutline carries on by itself unless you’d rather approve each email.</p>
+    <div class="letter">
+      <dl><div><dt>To</dt><dd>privacy@apollo.io</dd></div><div><dt>From</dt><dd>alex@example.com</dd></div><div><dt>Subject</dt><dd>Personal data removal request</dd></div></dl>
+      <p>Hello,</p>
+      <p>Please check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.</p>
+      <p>Name: Alex Morgan<br>Email: alex@example.com<br>Country: United Kingdom</p>
+      <p>Thank you.</p>
+    </div>
+  </div>
+  <div class="back">
+    <h2>See why it recorded an answer</h2>
+    <p>Each outcome shows the sentence it came from. If Shutline misread it, undo it with one tap.</p>
+    <img src="assets/reply.webp" width="780" height="1280" loading="lazy" alt="A finished request in Shutline. It is marked Data deleted, with the quoted sentence from the broker’s reply and an Undo button">
+  </div>
+</section>
+
+<section class="dash">
+  <h2>One screen for all of it</h2>
+  <p>What’s been sent, who has answered and the few things that need you.</p>
+  <img src="assets/dashboard.webp" srcset="assets/dashboard-small.webp 1180w, assets/dashboard.webp 2360w" sizes="(min-width: 1240px) 1180px, 92vw" width="2360" height="1960" loading="lazy" alt="Shutline’s home screen, showing 7 of 13 requests completed, forms that need attention, a chart of requests over time and a breakdown of outcomes">
+  <small>Example data. The person and company names in this picture and the reply above are made up.</small>
+</section>
+
+<section class="privacy" id="privacy">
+  <h2>A privacy tool shouldn’t need your trust in another company</h2>
+  <p class="lead">So there isn’t one in the middle. Shutline talks only to your email provider.</p>
+  <ol class="route">
+    <li><h3>Your Home Assistant</h3><p>Holds your details, the request history and the code that reads replies.</p></li>
+    <li><h3>Your email provider</h3><p>Carries the messages, as it does for the rest of your mail.</p></li>
+    <li><h3>The data broker</h3><p>Gets a short request with the details you chose to share.</p></li>
+  </ol>
+  <ul class="facts">
+    <li><h3>No AI reads your mail</h3><p>Fixed rules on your own device pick out the outcome. No reply leaves the device.</p></li>
+    <li><h3>It can’t change your inbox</h3><p>The mailbox is opened read-only. Shutline reads only replies to its own open requests, never attachments.</p></li>
+    <li><h3>It keeps very little</h3><p>The sender, subject, date and one short quote. The rest of the message isn’t stored.</p></li>
+    <li><h3>No analytics</h3><p>None in the app and none on this page, which loads nothing from other websites.</p></li>
+  </ul>
+</section>
+
+<section class="brokers" id="brokers">
+  <div>
+    <h2>Who it contacts</h2>
+    <p>Only companies whose official removal route has been checked, most recently in December 2026. You choose your country and see the ones that apply. You can add any other company yourself.</p>
+    <p>Being on this list doesn’t mean a company holds your data. It means there’s a proper way to ask.</p>
+  </div>
+  <dl>
+    <div><dt>Every country</dt><dd>Apollo, Cognism, ContactOut, Hunter, Kaspr, Lusha, RocketReach, SignalHire, ZoomInfo</dd></div>
+    <div><dt>United States</dt><dd>Acxiom, Data Axle, LiveRamp, People Data Labs, Radaris, Spokeo</dd></div>
+    <div><dt>United Kingdom</dt><dd>192.com, Databroker, Experian Marketing Services, LiveRamp</dd></div>
+    <div><dt>Canada</dt><dd>Data Axle</dd></div>
+    <div><dt>Argentina, Belgium, Brazil, France, Germany, Italy, Netherlands, Norway, Spain, Sweden</dt><dd>LiveRamp</dd></div>
+  </dl>
+</section>
+
+<section class="limits">
+  <h2>What it can’t do for you</h2>
+  <ul>
+    <li><h3>Fill in web forms</h3><p>Some brokers only take a form, often with a check that you’re human. Shutline gives you the official link and copy buttons for your details.</p></li>
+    <li><h3>Force a broker to agree</h3><p>What a company must do depends on the law where you live. Some may refuse or ask for proof of who you are.</p></li>
+    <li><h3>Search for your listings</h3><p>Shutline asks each broker to check. It doesn’t look you up, so it can’t tell you who has your data first.</p></li>
+  </ul>
+</section>
+
+<section class="install" id="install">
+  <div>
+    <h2>Install it in a few minutes</h2>
+    <p class="lead">You need Home Assistant OS on a 64-bit ARM or Intel/AMD device, such as a Raspberry Pi 4, Home Assistant Green or a mini PC.</p>
+    <p class="actions">
+      <a class="button" href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2F3LivesLeft%2Fshutline">Add to Home Assistant</a>
+      <a class="text" href="https://www.home-assistant.io/installation/">I don’t have Home Assistant yet</a>
+    </p>
+  </div>
+  <ol>
+    <li><h3>Add the repository</h3><p>Use the button, or open Settings, Apps, Install app, then Repositories in the ⋮ menu, and paste this address:</p>
+      <p class="copy"><code id="repo">https://github.com/<wbr>3LivesLeft/shutline</code><button type="button" id="copy" hidden>Copy</button></p></li>
+    <li><h3>Install Shutline</h3><p>Find Shutline in the app store and select Install, then Start.</p></li>
+    <li><h3>Open it and follow the three steps</h3><p>Select Open Web UI. You can stop partway and carry on later.</p></li>
+  </ol>
+</section>
+
+<section class="contribute" id="contribute">
+  <div>
+    <h2>Help make it better</h2>
+    <p class="lead">Shutline is open source and contributions are welcome. You don’t need to write code to help.</p>
+    <p class="actions">
+      <a class="button" href="https://github.com/3LivesLeft/shutline/blob/main/CONTRIBUTING.md">How to contribute</a>
+      <a class="text" href="https://github.com/3LivesLeft/shutline/issues">See open issues</a>
+    </p>
+  </div>
+  <ul>
+    <li><h3>Suggest a broker</h3><p>Know a company with an official removal page? Send the link and the country it covers. This helps everyone who lives there.</p></li>
+    <li><h3>Report a reply it misread</h3><p>Share the wording with your personal details taken out, and the rules can learn to handle it.</p></li>
+    <li><h3>Improve the code</h3><p>It’s Python with no dependencies to install, and the tests never send an email.</p></li>
+  </ul>
+</section>
+
+<section class="questions" id="questions">
+  <h2>Questions</h2>
+  <div>
+    <details open><summary><h3>What is a data broker?</h3></summary><p>A company that gathers personal details, often from public records, websites and other businesses, and sells or shares them. Some run people-search sites. Others sell contact details to sales teams or audiences to advertisers.</p></details>
+    <details><summary><h3>Is Shutline really free?</h3></summary><p>Yes. There’s no paid version, no account and no advertising. It’s open source under the <a href="https://github.com/3LivesLeft/shutline/blob/main/LICENSE">MIT licence</a>, so you can use, change and share it.</p></details>
+    <details><summary><h3>How does it compare with a paid data removal service?</h3></summary><p>With a paid service, you give a company your details and it acts for you. Shutline runs in your home and writes as you, for free. The trade-off is that you fill in any web forms yourself, and a paid service may cover more brokers.</p></details>
+    <details><summary><h3>Do I need Home Assistant?</h3></summary><p>Yes. Shutline is a Home Assistant app, which used to be called an add-on, and apps need Home Assistant OS. Home Assistant is free, open source home automation software. <a href="https://www.home-assistant.io/installation/">See how to install it</a>.</p></details>
+    <details><summary><h3>Which email accounts work?</h3></summary><p>Gmail, iCloud Mail, Yahoo Mail and Fastmail have guided setup. Other providers work if they offer SMTP and IMAP with a password. Outlook.com and Hotmail don’t work, because they need a sign-in method that Shutline doesn’t support.</p></details>
+    <details><summary><h3>Can I approve each email myself?</h3></summary><p>Yes. Choose “Ask me first” in Settings and Shutline shows you every message before it’s sent, and only suggests outcomes. You can also pause all sending at any time.</p></details>
+    <details><summary><h3>Is it finished?</h3></summary><p>It works, but it’s young and marked as experimental in Home Assistant. If something goes wrong or a broker is missing, <a href="https://github.com/3LivesLeft/shutline/issues">open an issue on GitHub</a>.</p></details>
+    <details><summary><h3>How do I stop and remove my details?</h3></summary><p>Open Settings, then Advanced, to disconnect your email or delete your details. You can then uninstall the app from Home Assistant like any other.</p></details>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div>
+    <p>Shutline is an independent project. It isn’t affiliated with Home Assistant or with any company named on this page.</p>
+    <nav aria-label="Footer">
+      <a href="https://github.com/3LivesLeft/shutline">Source code</a>
+      <a href="https://github.com/3LivesLeft/shutline/blob/main/CONTRIBUTING.md">Contribute</a>
+      <a href="https://github.com/3LivesLeft/shutline/blob/main/LICENSE">MIT licence</a>
+      <a href="https://github.com/3LivesLeft/shutline/issues">Report a problem</a>
+      <a href="https://www.home-assistant.io/">Home Assistant</a>
+    </nav>
+  </div>
+  <svg viewBox="50 74 156 108" aria-hidden="true"><path d="M83 74h122l-36 46H50zM87 136h118v46H51z"/></svg>
+</footer>
+</body>
+</html>
