@@ -14,7 +14,7 @@ from html.parser import HTMLParser
 MAX_PART_BYTES = 256 * 1024
 MAX_TEXT = 12000
 MAX_QUOTE = 240
-RULES = 2  # Raise this when the rules change, so that unclear replies are read again.
+RULES = 3  # Raise this when the rules change, so that unclear replies are read again.
 
 def _rx(*patterns):
     return re.compile("|".join(f"(?:{pattern})" for pattern in patterns), re.I)
@@ -46,7 +46,8 @@ KEEP = r"(?:hold|have|store|process|keep)(?: (?:or|and|nor) (?:hold|have|store|p
 HELD = rf"(?:(?:personal|contact|associated|related|business) )*{NOUN}(?:,? (?:and|or) (?:(?:personal|contact|associated|related|business) )*{NOUN})*"
 OURS = r"(?:in|on|within) (?:any of )?our (?:own |internal |entire )?(?:systems?|databases?|records|platform|files)"
 GIVEN = r"(?: (?:that )?you (?:have )?(?:provided|supplied|gave us|sent us)| provided)"
-PERSON = rf"(?:{YOURS}|this (?:name|email(?: address)?|person)|the (?:name|email(?: address)?|details|information|identifiers){GIVEN})"
+PERSON = rf"(?:{YOURS}|this (?:name|email(?: address)?|person)|the (?:name|email(?: address)?|details|information|identifiers){GIVEN}|(?:the|your) provided (?:name|email(?: address)?|details|information|identifiers))"
+MATCHING = rf"(?:{YOU}|with|using|based on|that match(?:es)?)"
 SEARCHED = r"(?:(?:have )?(?:searched|checked|reviewed) our (?:systems|records|databases?)(?: (?:using|for) [\w' ]{1,60})? (?:and|but) )?"
 LEAD = (
     r"(?:(?:dear|hi|hello|hey)(?: [\w'.-]+){0,3}, )?"
@@ -95,6 +96,7 @@ COMPLETED_FORMS = {
             rf"(?:we|i) (?:currently )?(?:hold|have|found) no matching {HELD}(?: {OURS})?",
             rf"(?:we|i)(?:'ve| have) (?:searched|checked|reviewed) our (?:systems|records|databases?) and (?:have )?(?:found no|(?:did|could) not find any) (?:matching )?{HELD} {YOU} {PERSON}",
             rf"(?:we|i) (?:were|was|are|am) (?:unable|not able) to (?:find|locate|identify) any (?:matching )?{HELD} {YOU} {PERSON}(?: {OURS})?",
+            rf"(?:we|i) (?:(?:were|was|are|am) (?:unable|not able) to|(?:do|did|could|can) ?not) (?:find|locate|identify) (?:any|a) (?:matching )?{HELD} {MATCHING} {PERSON}(?: {OURS})?",
             rf"there (?:is|are|was|were) no (?:matching )?{HELD} {YOU} {PERSON}(?: {OURS})?",
             rf"your (?:name|details|email(?: address)?|data|information) (?:is|are) not (?:held |stored |present )?{OURS}",
             r"i(?:'ve| have) had a look and we have no record of you(?: in any of our databases)?",
@@ -130,6 +132,12 @@ REFUSED = _rx(
 OPTIONAL = _rx(
     r"^if you have (?:an?|any|another) (?:(?:other|alternative|different|additional|business|work) )*(?:email|address|name|details|information)\b"
     r"[^.;]*, (?:please|you can|feel free to) (?:submit|send|provide|reply|contact|share|let us know)\b[^.;]*[.]?$",
+)
+# A request for other details so that they can look again. Optional after "we found nothing", otherwise a request.
+SEARCH_AGAIN = _rx(
+    r"^(?:please|you can|you may|feel free to) (?:respond|reply|provide|send|share|submit|contact us)\b[^.;]*"
+    r"\b(?:additional|alternat(?:e|ive)|another|other|different|further|more) (?:\w+ )?(?:information|details|email|address(?:es)?|name)\b.*"
+    r"\bso (?:that )?(?:we|i) (?:may|can|could) (?:try to )?(?:locate|find|search|look)\b[^.;]*[.]?$",
 )
 CONDITIONAL = _rx(r"\b(?:if|until|unless|without)\b")
 ACK = r"(?:respond|reply|get back|be in touch|contact you|write to you|email you|look into|let you know|hear from us)"
@@ -250,7 +258,7 @@ def suggest(text):
     """Return {outcome, quote, asks_details}, or None when no outcome is clear."""
     if len(text) > MAX_TEXT:
         return None
-    found, asks, blocking, redirects, unfinished, optional = {}, [], [], [], False, False
+    found, asks, blocking, redirects, again, unfinished, optional = {}, [], [], [], [], False, False
     for original in sentences(text):
         sentence = _expand(original)
         completed = next((key for key, form in COMPLETED_FORMS.items() if form.fullmatch(sentence)), None)
@@ -259,6 +267,9 @@ def suggest(text):
             continue
         if OPTIONAL.search(sentence):
             optional = True
+            continue
+        if SEARCH_AGAIN.search(sentence) and not IDENTITY.search(sentence):
+            again.append(original)
             continue
         if REFUSED.search(sentence) and not CONDITIONAL.search(sentence):
             found.setdefault("refused", original)
@@ -282,6 +293,10 @@ def suggest(text):
         return {"outcome": outcome, "quote": quote[:MAX_QUOTE], "asks_details": bool(asks) or optional}
 
     done = [outcome for outcome in ("deleted", "suppressed", "no_data") if outcome in found]
+    if again and done == ["no_data"]:
+        optional = True
+    else:
+        asks += again
     if "refused" in found:
         return None if done or asks or "partial" in found else result("refused")
     if done:

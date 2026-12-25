@@ -680,8 +680,10 @@ def applied_card(case):
     reply = case["applied"]
     if not reply:
         return ""
+    more = ("<p>They offered to search again if you send other details, such as another email address or a link to your profile. "
+            "That’s up to you. Shutline hasn’t sent any.</p>") if reply["suggestion"]["outcome"] == "no_data" and reply["suggestion"].get("asks_details") else ""
     return f'''<section class="card"><h2>What Shutline understood</h2><p>{e(OUTCOMES[reply["suggestion"]["outcome"]][0])}.</p>
-<blockquote class="message">“{e(reply["suggestion"]["quote"])}”</blockquote>{reply_details(reply)}
+<blockquote class="message">“{e(reply["suggestion"]["quote"])}”</blockquote>{more}{reply_details(reply)}
 <p class="small">Simple rules on this device matched this sentence. If that’s wrong, undo it and tell us what they said.</p>{form(button("Undo", "undo", reply["id"], ""))}</section>'''
 
 

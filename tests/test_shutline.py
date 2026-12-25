@@ -179,6 +179,19 @@ class TriageRules(unittest.TestCase):
         self.assertIsNone(triage.suggest(found + " However, we still hold your profile."))
         self.assertIsNone(triage.suggest(found[:-1] + " but we are still checking."))
 
+    NOT_FOUND = "We were unable to locate a profile matching the provided information."
+    LOOK_AGAIN = ("Please respond with additional information such as your profile URL (recommended), LinkedIn URL, "
+                  "or alternate information so we may locate your profile.")
+
+    def test_nothing_found_with_a_request_for_other_details(self):
+        self.assertEqual(triage.suggest(f"Hello,\n\nThank you for your request. {self.NOT_FOUND}\n\n{self.LOOK_AGAIN}\n\nThanks,\nThe Team"),
+                         {"outcome": "no_data", "quote": self.NOT_FOUND, "asks_details": True})
+        self.assertEqual(triage.suggest(self.LOOK_AGAIN)["outcome"], "action_needed")
+        for more in ("Please send a copy of your passport and other details so we can locate your profile.",
+                     "Please provide your date of birth so we can verify your identity.", "We are still checking other systems."):
+            with self.subTest(more):
+                self.assertNotIn((triage.suggest(f"{self.NOT_FOUND} {more}") or {}).get("outcome"), COMPLETED)
+
     def test_automatic_reply_that_points_to_a_form(self):
         redirect = ("If your query relates to the services we perform for our clients as set out in our Services Privacy Policy: "
                     "please exercise your rights under GDPR, including your right to access your personal information or opt-out of marketing, "
@@ -1197,6 +1210,14 @@ class Automatic(LateReplies):
             mail.read_unclear_again()
         self.check()
         self.assertEqual(self.status("cognism-uk"), "Sent")
+
+    def test_an_offer_to_search_again_is_shown_with_the_outcome(self):
+        self.begin()
+        self.reply(5, f"{TriageRules.NOT_FOUND}\n\n{TriageRules.LOOK_AGAIN}")
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "No data held")
+        self.assertIn("They offered to search again", self.request("broker?id=cognism-uk"))
+        self.assertIn("Nothing needed from you", self.request())
 
     def unthreaded(self, n, text, sender="removals@cognism.com", subject="Re: Personal data removal request", date=None, extra=""):
         date = date or format_datetime(datetime.now(timezone.utc) + timedelta(minutes=5))
