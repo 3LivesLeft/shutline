@@ -119,6 +119,18 @@ class TriageRules(unittest.TestCase):
         answer = triage.suggest("Thanks for contacting us. We’ve received your email.\n\n- Submit the Removal form. We’ll delete your profile and keep your details on a suppression list.")
         self.assertEqual((answer["outcome"], answer["quote"]), ("acknowledged", "We've received your email."))
 
+    def test_no_data_with_an_offer_to_search_again(self):
+        found = "We've conducted an investigation to the best of our ability and found no data linked to the following: alex@example.test."
+        rest = (" Regardless, we have added this information to our suppression list to prevent it from being added to our database in the future.\n\n"
+                "If you have an alternative business email address or LinkedIn URL for the profile you'd like removed, "
+                "please submit a new ticket with that information so we can continue the search.")
+        self.assertEqual(triage.suggest("Hello,\n\nThank you for reaching out to us regarding your deletion request.\n\n" + found + rest),
+                         {"outcome": "no_data", "quote": found, "asks_details": True})
+        # The offer alone is not an answer, and a real exception still stops the suggestion.
+        self.assertIsNone(triage.suggest(rest.split("\n\n")[1]))
+        self.assertIsNone(triage.suggest(found + " However, we still hold your profile."))
+        self.assertIsNone(triage.suggest(found[:-1] + " but we are still checking."))
+
     def test_original_request_is_ignored(self):
         self.assertIsNone(triage.suggest("Noted.\n\nOn Tue, 23 Dec 2026 at 10:02, A <a@example.org>\nwrote:\n\n> We have deleted your data."))
         self.assertIsNone(triage.suggest("Noted.\n\n-----Original Message-----\nWe have deleted your data."))

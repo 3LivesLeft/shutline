@@ -31,6 +31,7 @@ WE_HELD = r"(?:that )?(?:we|i) (?:held|had|hold|have) (?:on|about|for) you"
 YOU = r"(?:about|on|for|of|relating to|regarding|concerning|associated with|linked to|matching)"
 YOURS = r"(?:you|your (?:personal )?(?:details|name|email(?: address)?|information)(?: (?:and|or) (?:email(?: address)?|name|details))?)"
 SYSTEMS = r"(?:all |any |all of |any of )?our (?:(?:own|internal|customer|marketing|entire|live) )?(?:systems?|databases?|records|platform|files|website)"
+FOLLOWING = r"the following(?: (?:details|information|email(?: address(?:es)?)?))?: ?[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
 WHEN = r"(?:on \d{1,2}(?:st|nd|rd|th)? \w+(?: \d{4})?|today|yesterday|this morning|this week)"
 AFTERWARDS = r"(?:you |it |they )?(?:will not|cannot|will no longer) [\w' ]{1,80}"
 SUPPRESSION = r"(?:suppression|do[- ]not[- ](?:contact|call|email|mail|sell)|opt[- ]?out) (?:list|file|register|database)"
@@ -74,6 +75,7 @@ COMPLETED_FORMS = {
         "no_data": [
             rf"(?:(?:we|i) )?{SEARCHED}(?:(?:we|i) )?(?:do|did|could) not (?:currently )?(?:hold|have|store|process|find|locate) (?:any |a )?(?:matching )?{THINGS} {YOU} {YOURS}(?: (?:in|on|within) {SYSTEMS})?",
             rf"(?:(?:we|i) )?{SEARCHED}(?:(?:we|i) )?(?:hold|have|found|could find) no (?:matching )?{THINGS} {YOU} {YOURS}(?: (?:in|on|within) {SYSTEMS})?",
+            rf"(?:we|i)(?:'ve| have) (?:conducted|carried out|completed|done) (?:an? |our )?(?:\w+ )?(?:investigation|search|check|review)(?: to the best of our ability)?,? and (?:have )?found no (?:matching )?{THINGS} {YOU} (?:{YOURS}|{FOLLOWING})",
             r"i(?:'ve| have) had a look and we have no record of you(?: in any of our databases)?",
             rf"(?:we|i) (?:were|was|are|am) (?:unable|not able) to (?:find|locate|identify) (?:any |a )?(?:matching )?{THINGS} {YOU} {YOURS}",
             rf"(?:(?:we|i) )?{SEARCHED}no (?:matching )?{THINGS} (?:was|were|could be) (?:found|located)(?: {YOU} {YOURS})?",
@@ -102,6 +104,11 @@ REFUSED = _rx(
     r"\bright (?:to|of) (?:erasure|object|be forgotten)\b[^.]{0,20} (?:does|do) not apply",
     r"\bwill (?:be keeping|keep) your (?:data|details|information|record|profile|listing)",
     r"\bwill (?:not take any|take no) (?:further )?action on\b",
+)
+# An offer to search again with other details. It does not change the answer already given.
+OPTIONAL = _rx(
+    r"^if you have (?:an?|any|another) (?:(?:other|alternative|different|additional|business|work) )*(?:email|address|name|details|information)\b"
+    r"[^.;]*, (?:please|you can|feel free to) (?:submit|send|provide|reply|contact|share|let us know)\b[^.;]*[.]?$",
 )
 CONDITIONAL = _rx(r"\b(?:if|until|unless|without)\b")
 ACK = r"(?:respond|reply|get back|be in touch|contact you|write to you|email you|look into|let you know|hear from us)"
@@ -218,12 +225,15 @@ def suggest(text):
     """Return {outcome, quote, asks_details}, or None when no outcome is clear."""
     if len(text) > MAX_TEXT:
         return None
-    found, asks, blocking, unfinished = {}, [], [], False
+    found, asks, blocking, unfinished, optional = {}, [], [], False, False
     for original in sentences(text):
         sentence = _expand(original)
         completed = next((key for key, form in COMPLETED_FORMS.items() if form.fullmatch(sentence)), None)
         if completed:
             found.setdefault(completed, original)
+            continue
+        if OPTIONAL.search(sentence):
+            optional = True
             continue
         if REFUSED.search(sentence) and not CONDITIONAL.search(sentence):
             found.setdefault("refused", original)
@@ -242,7 +252,7 @@ def suggest(text):
 
     def result(outcome):
         quote = blocking[0] if blocking and outcome == "action_needed" else asks[0] if outcome == "action_needed" else found[outcome]
-        return {"outcome": outcome, "quote": quote[:MAX_QUOTE], "asks_details": bool(asks)}
+        return {"outcome": outcome, "quote": quote[:MAX_QUOTE], "asks_details": bool(asks) or optional}
 
     done = [outcome for outcome in ("deleted", "suppressed", "no_data") if outcome in found]
     if "refused" in found:
