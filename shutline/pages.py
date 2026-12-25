@@ -282,7 +282,8 @@ def setup_email(attempt, options, mailbox, profile, query):
 
 DOES = ("Sends your requests, and contacts new brokers we add for your country", "Reads replies to those requests, on this device only",
         "Records each outcome, and you can undo it", "Sends one reminder if there’s no answer after 30 days",
-        "Shares any details you add later with brokers that have an open request")
+        "Shares any details you add later with brokers that have an open request",
+        "Asks again about every six months, because brokers can collect your data again")
 
 
 def mode_choice(automatic, suggest):
@@ -417,7 +418,7 @@ def needs_list(view):
             emails, count = sum(bool(b.get("email")) for b in need["brokers"]), len(need["brokers"])
             symbol, label, url = "send", "Review", "./approve"
             heading = f"Approve {plural(emails, 'message')}" if emails else f"{plural(count, 'broker')} to review"
-            text = "Something changed, so we need your OK again." if need["held"] else "Nothing is sent until you say so."
+            text = "Something changed, so we need your OK again." if need["held"] else "It’s been six months, so it’s time to ask again." if need["again"] else "Nothing is sent until you say so."
         elif kind == "automatic":
             symbol, label, url = "ok", "Take a look", "./automatic"
             heading, text = "Let Shutline do the rest?", "It can now handle replies and reminders without asking you."
@@ -511,6 +512,10 @@ EVENTS = {
     "reminder_cancelled": ("x", "You stopped the reminder to {0}", "You stopped the reminder"),
     "email_instead": ("mail", "{0} accepts email, so there’s no form to fill in", "They accept email, so there’s no form to fill in"),
     "auto_queued": ("ok", "Shutline prepared your request to {0}", "Shutline prepared your request"),
+    "repeat_queued": ("clock", "It’s time to ask {0} again", "Six months have passed, so Shutline is asking again"),
+    "repeat_form": ("clock", "It’s time to ask {0} again", "Six months have passed, so it’s time to ask again"),
+    "not_listed": ("ok", "You checked {0} and weren’t listed", "You checked and weren’t listed"),
+    "listed_again": ("you", "You found yourself on {0} again", "You found yourself listed again"),
     "reminder_queued": ("clock", "No answer from {0} yet, so a reminder is going out", "No answer yet, so a reminder is going out"),
     "addition_queued": ("ok", "Your new details are going to {0}", "Your new details are going out"),
     "bounced": ("x", "Your email didn’t reach {0}", "Your email was returned as undeliverable"),
@@ -722,8 +727,11 @@ Look for “{directory.SUBJECT}” in your Sent folder.</p>{step("was_sent", "Ye
         opening = link_out(route, "Open the official page", "button primary") if route else ""
         if not case["email"] or case["delivery"] == "rejected":
             asks = f'<p>{form_asks(broker, "It asks for:")}</p>' if broker and not broker.get("email") else ""
+            search = ""
+            if broker.get("search") and not case["email"]:
+                search = f'''<h3>Not sure you’re listed?</h3><p>Search for your name on their site first. They can see what you type.</p>{link_out(broker["search"], "Check for yourself", "button")}{step("not_listed", "I’m not listed", "")}'''
             why = "Your email couldn’t be delivered, so use their official page." if case["delivery"] == "rejected" else e((broker or {}).get("guidance", "Fill in the form on their official page."))
-            return f'''<section class="card focus"><h2>Fill in their form</h2><p>{why}</p>{asks}{opening}{step("form_sent", "I’ve sent the form", "")}
+            return f'''<section class="card focus"><h2>Fill in their form</h2><p>{why}</p>{asks}{opening}{step("form_sent", "I’ve sent the form", "")}{search}
 <p class="small">Only give details you’re happy to share. Shutline never fills in forms for you.</p></section>'''
         guidance = f"<p>{e(broker['guidance'])}</p>" if broker and not broker.get("email") else ""
         return f'''<section class="card focus"><h2>They need something from you</h2><p>Read their email in your inbox and reply there, or use their official page.</p>{guidance}{opening}{step("replied", "I’ve dealt with it", "")}
@@ -746,6 +754,25 @@ Look for “{directory.SUBJECT}” in your Sent folder.</p>{step("was_sent", "Ye
         undated = "" if case["since"] or status != "Sent" else '<p class="small">Shutline doesn’t know when this was sent, so it can’t tell you if the answer is late.</p>'
         return undated + answered(case)
     return ""
+
+
+def repeat_card(case):
+    """What happens next with a finished request."""
+    if case["status"] not in automation.REPEAT or not case["broker"]:
+        return ""
+    def step(value, label):
+        return form(f'<input type="hidden" name="case" value="{case["id"]}">' + button(label, "step", value, ""))
+    cards = ""
+    if case["broker"].get("search"):
+        cards += f'''<section class="card"><h2>Check for yourself</h2><p>Search for your name on their site. They can see what you type.</p>
+{link_out(case["broker"]["search"], "Search their site", "button")}{step("listed_again", "I’m listed again")}</section>'''
+    if case["repeat_off"]:
+        cards += f'''<section class="card"><h2>Shutline won’t ask them again</h2><p>Brokers can collect your data again later.</p>{step("repeat_on", "Ask again when it’s time")}</section>'''
+    elif case["repeat"]:
+        day = case["repeat"].astimezone()
+        when_due = f"around {day:%B %Y}" if day > datetime.now().astimezone() else "soon"
+        cards += f'''<section class="card"><h2>Asking again</h2><p>Brokers can collect your data again, so the next request is {when_due}.</p>{step("repeat_off", "Don’t ask them again")}</section>'''
+    return cards
 
 
 def answered(case):
@@ -797,25 +824,27 @@ def reminders_page(cases, query):
 <p class="small">Each broker gets one reminder at most. It shares only what you’ve already sent them.</p>''', "./reminders", "narrow"), query)
 
 
-def timeline(case, events):
-    items = "".join(
-        row(symbol := describe(kind, detail)[0], "" if symbol == "ok" else "plain", describe(kind, detail)[2], when(at)) for kind, at, detail in events)
+def timeline(case, events, earlier=()):
+    def lines(found):
+        return "".join(
+            row(symbol := describe(kind, detail)[0], "" if symbol == "ok" else "plain", describe(kind, detail)[2], when(at)) for kind, at, detail in found)
+    items = lines(events)
     last = {"needs": ("you", "warn", "Your turn", "Waiting for you"), "waiting": ("clock", "plain", "Next: send the email", "It goes out in the background"),
             "progress": ("clock", "plain", "Next: their reply", "Nothing needed from you")}.get(case["group"])
-    return f'<section class="card"><h2>What’s happened</h2><ol class="timeline">{items}{row(*last) if last else ""}</ol></section>'
+    return f'<section class="card"><h2>What’s happened</h2><ol class="timeline">{items}{row(*last) if last else ""}</ol>{f'<details class="more"><summary>Earlier requests</summary><ol class="timeline">{lines(earlier)}</ol></details>' if earlier else ""}</section>'
 
 
-def broker_page(broker, case, events, approval, pending, profile, options, automatic, query):
+def broker_page(broker, case, events, earlier, approval, pending, profile, options, automatic, query):
     name = e(broker["name"] if broker else case["company"])
     state = case["group"] if case else "approve" if pending else "skipped"
     head = f'''<div class="title"><a class="back" href="./brokers">{icon("back", 18)}Brokers</a><h1>{name}</h1>
 <p>{tag(state, case["status"] if case else "")} {e(broker["listing_type"]) if broker else "Added by you"}</p></div>'''
     main, side = "", ""
     if case:
-        main += ("" if automatic and case["status"] == "Sent" and case["addition"] else follow_up_card(case)) + task_card(case) + copy_card(case, profile) + applied_card(case)
+        main += ("" if automatic and case["status"] == "Sent" and case["addition"] else follow_up_card(case)) + task_card(case) + copy_card(case, profile) + applied_card(case) + repeat_card(case)
         if not case["email"] and case["group"] not in ("completed", "refused", "closed") and directory.extra_lines(profile):
             main += '<section class="card"><h2>Your other details</h2><p>You’ve added other emails, phone numbers, names or addresses. This form may need a separate request for each one.</p></section>'
-        side += timeline(case, events)
+        side += timeline(case, events, earlier)
     elif automatic and pending:
         main += '<section class="card focus"><h2>Getting ready</h2><p>Shutline will contact this broker shortly. Nothing needed from you.</p></section>'
     elif pending:
@@ -855,7 +884,9 @@ def settings_page(profile, options, mailbox, view, suggest, checked, skipped, qu
 <a class="button" href="./email">Change account</a></div>'''
     else:
         account = '<p>Shutline can’t send or check replies until you connect.</p><a class="button primary" href="./email">Connect your email</a>'
-    toggle = form(mode_choice(view["automatic"], suggest) + button("Save", "do", "suggestions", ""), "./settings", "fields") if mailbox else ""
+    again = f'''<input type="hidden" name="repeat_shown" value="1"><label class="choice"><input type="checkbox" name="repeat" value="yes"{" checked" if view["repeats"] else ""}><span><strong>Ask again every six months</strong>
+<small>Brokers can collect your data again after they delete it.</small></span></label>'''
+    toggle = form(mode_choice(view["automatic"], suggest) + again + button("Save", "do", "suggestions", ""), "./settings", "fields") if mailbox else ""
     changes = "Shutline uses these from now on. Anything new under “Other details” is sent to brokers with an open request." if view["automatic"] else "If you change these, unsent messages stop and Shutline asks you to approve them again."
     left_out = f'<p class="small">{plural(skipped, "broker")} left out. <a href="./brokers">See the list</a></p>' if skipped else ""
     return shell("Settings", "Settings", title("Settings") + f'''<div class="settings"><section class="card" id="details"><h2>My details</h2>

@@ -184,6 +184,11 @@ class Handler(BaseHTTPRequestHandler):
         outcome = dict(db.execute("SELECT case_id, at FROM events WHERE kind = 'status' ORDER BY id"))
         sent = {case["id"]: first_sent.get(case["id"]) for case in view["cases"] if case["sent"]}
         completed = {case["id"]: outcome.get(case["id"]) for case in view["cases"] if case["group"] == "completed"}
+        for case_id, status in db.execute("SELECT id, status FROM cases WHERE is_test = 0 AND replaced_by IS NOT NULL"):
+            if case_id in first_sent:  # Requests that a newer one replaced still happened.
+                sent[case_id] = first_sent[case_id]
+            if status in store.DONE:
+                completed[case_id] = outcome.get(case_id)
         undated = {case_id for dates in (sent, completed) for case_id, at in dates.items() if not at}
         days = ([charts.local_day(at) for at in sent.values() if at], [charts.local_day(at) for at in completed.values() if at], len(undated))
         rows = db.execute(
@@ -212,11 +217,14 @@ class Handler(BaseHTTPRequestHandler):
             broker = case["broker"] if case else None
         if not broker and not case:
             return None
-        events, approval = [], None
+        events, earlier, approval = [], [], None
         if case:
             events = db.execute("SELECT kind, at, detail FROM events WHERE case_id = ? ORDER BY id", (case["id"],)).fetchall()
+            earlier = db.execute(
+                """WITH RECURSIVE old(id) AS (SELECT id FROM cases WHERE replaced_by = ? UNION SELECT c.id FROM cases c JOIN old ON c.replaced_by = old.id)
+                   SELECT kind, at, detail FROM events WHERE case_id IN (SELECT id FROM old) ORDER BY id""", (case["id"],)).fetchall()
             approval = db.execute("SELECT sender, recipient, subject, body FROM approvals WHERE case_id = ?", (case["id"],)).fetchone()
-        return pages.broker_page(broker, case, events, approval, broker in self.pending(db), store.read_profile(db), store.smtp_options(db),
+        return pages.broker_page(broker, case, events, earlier, approval, broker in self.pending(db), store.read_profile(db), store.smtp_options(db),
                                  automation.is_automatic(db), query)
 
     def approve(self, db, query):
@@ -247,7 +255,7 @@ class Handler(BaseHTTPRequestHandler):
             for row in db.execute(
                 """SELECT id, company, email, status, is_test FROM cases WHERE broker_id IS NULL AND request_url IS NULL
                    AND (is_test = 1 OR status = 'Draft') AND status != 'Archived' ORDER BY id DESC LIMIT 20""")]
-        cases = db.execute("SELECT id, company, status FROM cases WHERE status != 'Queued' AND is_test = 0 ORDER BY id DESC").fetchall()
+        cases = db.execute("SELECT id, company, status FROM cases WHERE status != 'Queued' AND is_test = 0 AND replaced_by IS NULL ORDER BY id DESC").fetchall()
         return pages.advanced_page(store.smtp_options(db), store.mailbox_settings(db), manual, cases, query)
 
     # Actions
@@ -289,7 +297,7 @@ class Handler(BaseHTTPRequestHandler):
         if "step" in fields:
             step = fields["step"][0]
             automation.finish_task(int(fields["case"][0]), step)
-            return self.case_page(int(fields["case"][0]), {"wait": "waiting", "cancel_reminder": "reminder_cancelled", "cancel_addition": "cancel_addition"}.get(step, "outcome"))
+            return self.case_page(int(fields["case"][0]), {"wait": "waiting", "cancel_reminder": "reminder_cancelled", "cancel_addition": "cancel_addition", "listed_again": ""}.get(step, "outcome"))
         if "undo" in fields:
             case_id = automation.undo_reply(int(fields["undo"][0]))
             return self.case_page(case_id, "undone") if case_id else ""
@@ -358,6 +366,8 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError
         enabled = mode != "no"
         automation.set_automatic(mode == "auto")
+        if "repeat_shown" in fields:
+            automation.set_repeats(fields.get("repeat") == ["yes"])
         mail.set_triage(enabled)
         with store.connect(write=True) as db:
             store.set_state(db, "suggest_chosen", True)
