@@ -417,6 +417,14 @@ class Upgrade(V080):
         with store.connect() as db:
             self.assertEqual(automation.to_approve(db), [])
 
+    def test_request_to_a_broker_no_longer_listed(self):
+        case_id = self.sql("INSERT INTO cases (company, email, status, request_url) VALUES ('Gone', '', 'Action needed', 'https://gone.example') RETURNING id")[0][0]
+        for status in ("Action needed", "Awaiting email confirmation", "Confirmation link failed", "Sent", "Refused", "Suppressed"):
+            self.sql("UPDATE cases SET status = ? WHERE id = ?", status, case_id)
+            self.assertIn("Gone", self.request(f"broker?case={case_id}"), status)
+            self.assertIn("Gone", self.request("brokers"))
+            self.request()
+
     def test_pending_suggestion_still_works(self):
         reply = self.sql("SELECT rowid FROM replies")[0][0]
         self.assertIn("We have deleted your data.", self.request("broker?id=cognism-uk"))

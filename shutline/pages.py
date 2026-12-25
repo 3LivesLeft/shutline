@@ -593,13 +593,13 @@ Look for “{directory.SUBJECT}” in your Sent folder.</p>{step("was_sent", "Ye
         return f'''<section class="card focus"><h2>Confirm your request</h2><p>{name} sends you an email with a link. Click it to finish your request.</p>
 {step("confirmed", "I’ve clicked the link")}{step("link_failed", "The link didn’t work", "")}</section>'''
     if status == "Confirmation link failed":
-        contact = link_out(broker["contact"], f"Contact {case['company']}", "button primary") if broker.get("contact") else link_out(route, "Open the official page", "button primary") if route else ""
+        contact = link_out(broker["contact"], f"Contact {case['company']}", "button primary") if broker and broker.get("contact") else link_out(route, "Open the official page", "button primary") if route else ""
         return f'''<section class="card focus"><h2>Ask for a new link</h2><p>Contact {name} and ask them to send a new link or confirm your request by hand.</p>{contact}{step("confirmed", "It’s confirmed now", "")}</section>'''
     if status == "Action needed":
         opening = link_out(route, "Open the official page", "button primary") if route else ""
         if not case["email"] or case["delivery"] == "rejected":
-            asks = f'<p>{form_asks(broker, "It asks for:")}</p>' if not broker.get("email") else ""
-            why = "Your email couldn’t be delivered, so use their official page." if case["delivery"] == "rejected" else e(broker.get("guidance", "Fill in the form on their official page."))
+            asks = f'<p>{form_asks(broker, "It asks for:")}</p>' if broker and not broker.get("email") else ""
+            why = "Your email couldn’t be delivered, so use their official page." if case["delivery"] == "rejected" else e((broker or {}).get("guidance", "Fill in the form on their official page."))
             return f'''<section class="card focus"><h2>Fill in their form</h2><p>{why}</p>{asks}{opening}{step("form_sent", "I’ve sent the form", "")}
 <p class="small">Only give details you’re happy to share. Shutline never fills in forms for you.</p></section>'''
         return f'''<section class="card focus"><h2>They need something from you</h2><p>Read their email in your inbox and reply there, or use their official page.</p>{opening}{step("replied", "I’ve dealt with it", "")}
