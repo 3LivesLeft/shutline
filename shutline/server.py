@@ -25,6 +25,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
+import triage
+
 DATA = Path("/data/shutline")
 OPTIONS = Path("/data/options.json")
 SMTP_OPTIONS = {}
@@ -44,7 +46,7 @@ BROKERS = {
 }
 STATUSES = {
     "Draft": ("draft", "Review your draft and send it when you’re ready."),
-    "Action needed": ("action", "Open the request route and complete the required steps."),
+    "Action needed": ("action", "Complete the steps on the official request route or in the organisation’s reply."),
     "Awaiting email confirmation": ("action", "Check your inbox and follow the broker’s confirmation link."),
     "Confirmation link failed": ("action", "Ask the broker for a direct link or manual confirmation."),
     "Queued": ("queued", "Approved for background delivery."),
@@ -56,6 +58,16 @@ STATUSES = {
     "Refused": ("refused", "The organisation refused the request."),
     "Archived": ("draft", "This case is archived and excluded from the overview."),
 }
+# Reply outcomes and the status each one suggests. An acknowledgement leaves the status alone.
+OUTCOMES = {
+    "acknowledged": ("Acknowledgement, still awaiting an outcome", None),
+    "deleted": ("Confirmed deletion", "Deleted"),
+    "suppressed": ("Confirmed suppression or opt-out", "Suppressed"),
+    "no_data": ("No data held", "No data held"),
+    "refused": ("Request refused", "Refused"),
+    "action_needed": ("The organisation needs something from you", "Action needed"),
+}
+OPEN_STATUSES = ("Sent", "Action needed", "Awaiting email confirmation", "Confirmation link failed")
 STATUS_GROUPS = {
     "draft": "Drafts",
     "action": "Needs your action",
@@ -237,6 +249,91 @@ def save_mailbox(fields):
         db.execute("INSERT OR REPLACE INTO mailbox VALUES (1, ?)", (json.dumps(settings),))
 
 
+def triage_enabled(db):
+    return db.execute("SELECT 1 FROM triage_settings WHERE enabled = 1").fetchone() is not None
+
+
+def fetch_reply_text(mailbox, uid):
+    """Read the text of one matched reply. Attachments and other parts are never requested."""
+    status, rows = mailbox.uid("fetch", uid, "(BODYSTRUCTURE)")
+    if status != "OK":
+        raise imaplib.IMAP4.error("Could not read the reply structure.")
+    raw = b""
+    for row in rows:
+        if isinstance(row, tuple):
+            literal = row[1].replace(b"\\", b"\\\\").replace(b'"', b'\\"')
+            raw += re.sub(rb"\{\d+\}$", b"", row[0]) + b'"' + literal + b'"'
+        elif row:
+            raw += row
+    marker = re.search(rb"BODYSTRUCTURE ", raw, re.I)
+    if not marker:
+        return None
+    parts = list(triage.text_parts(triage.parse_structure(raw[marker.end():])))
+    chosen = [part for part in parts if part[1] == "plain"] or parts[:1]
+    if not chosen or sum(part[4] for part in chosen) > triage.MAX_PART_BYTES:
+        return None
+    texts = []
+    for section, subtype, charset, encoding, _ in chosen:
+        status, rows = mailbox.uid("fetch", uid, f"(BODY.PEEK[{section}])")
+        body = next((row[1] for row in rows if isinstance(row, tuple)), None)
+        if status != "OK" or body is None:
+            raise imaplib.IMAP4.error("Could not read the reply text.")
+        texts.append(triage.decode_part(body, subtype, charset, encoding))
+    return "\n\n".join(texts)
+
+
+def suggest_outcomes(mailbox, matched):
+    """Return review suggestions. The reply text is dropped as soon as it is classified."""
+    results = []
+    for case_id, key, uid in matched[-20:]:
+        try:
+            suggestion = triage.suggest(fetch_reply_text(mailbox, uid) or "")
+        except (imaplib.IMAP4.abort, OSError):
+            break  # The connection is gone. Unread replies are tried again on the next check.
+        except (imaplib.IMAP4.error, ValueError, IndexError, TypeError, AttributeError):
+            suggestion = None
+        state = "pending" if suggestion else "unclear"
+        results.append((json.dumps(suggestion) if suggestion else None, state, case_id, key))
+    return results
+
+
+def settle_suggestions(db, case_id, up_to=None):
+    """Forget the quotes once a person has dealt with them."""
+    db.execute(
+        """UPDATE replies SET suggestion = NULL, triage_state = 'reviewed'
+           WHERE case_id = ? AND triage_state IS NOT NULL AND rowid <= COALESCE(?, rowid)""",
+        (case_id, up_to),
+    )
+
+
+def review_suggestion(reply_id, accept):
+    """Apply a suggestion the user approved. Only an open case can change status."""
+    with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute(
+            """SELECT r.case_id, r.suggestion, c.status FROM replies r JOIN cases c ON c.id = r.case_id
+               WHERE r.rowid = ? AND r.triage_state = 'pending'""", (reply_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        case_id, suggestion, status = row
+        if accept:
+            target = OUTCOMES[json.loads(suggestion)["outcome"]][1]
+            if target and status in OPEN_STATUSES:
+                db.execute("UPDATE cases SET status = ? WHERE id = ?", (target, case_id))
+            settle_suggestions(db, case_id, reply_id)
+        else:
+            db.execute("UPDATE replies SET suggestion = NULL, triage_state = 'reviewed' WHERE rowid = ?", (reply_id,))
+        return case_id
+
+
+def set_triage(enabled):
+    with REPLY_LOCK, closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
+        db.execute("INSERT OR REPLACE INTO triage_settings VALUES (1, ?)", (int(enabled),))
+        if not enabled:
+            db.execute("UPDATE replies SET suggestion = NULL, triage_state = NULL WHERE triage_state != 'reviewed'")
+
+
 def sync_replies(check_connection=False):
     with REPLY_LOCK, closing(sqlite3.connect(DATA / "cases.sqlite3")) as db:
         settings = mailbox_settings(db)
@@ -247,7 +344,7 @@ def sync_replies(check_connection=False):
         ))
         if not known and not check_connection:
             return 0
-        found = []
+        found, uids, suggestions = [], {}, []
         context = ssl.create_default_context()
         with imaplib.IMAP4_SSL(settings["host"], settings["port"], ssl_context=context, timeout=10) as mailbox:
             mailbox.login(settings["username"], settings["password"])
@@ -267,7 +364,7 @@ def sync_replies(check_connection=False):
             if status != "OK":
                 raise imaplib.IMAP4.error("Could not read reply headers.")
             parser = BytesHeaderParser(policy=default)
-            for row in rows:
+            for index, row in enumerate(rows):
                 if not isinstance(row, tuple) or not isinstance(row[1], bytes):
                     continue
                 raw = row[1]
@@ -278,10 +375,28 @@ def sync_replies(check_connection=False):
                 if case_id is not None:
                     key = str(header.get("Message-ID") or hashlib.sha256(raw).hexdigest())
                     found.append((case_id, key, str(header.get("Subject", ""))[:240]))
+                    # A server may send the UID before or after the header text.
+                    trailer = rows[index + 1] if index + 1 < len(rows) and isinstance(rows[index + 1], bytes) else b""
+                    uid = re.search(rb"\bUID (\d+)", row[0]) or re.search(rb"\bUID (\d+)", trailer)
+                    if uid:
+                        uids[case_id, key] = uid[1].decode("ascii")
+            if uids and triage_enabled(db):
+                settled = set(db.execute("SELECT case_id, message_key FROM replies WHERE triage_state IS NOT NULL"))
+                still_open = {row[0] for row in db.execute(
+                    f"SELECT id FROM cases WHERE status IN ({','.join('?' * len(OPEN_STATUSES))})", OPEN_STATUSES
+                )}
+                suggestions = suggest_outcomes(mailbox, [
+                    (*reply, uid) for reply, uid in uids.items() if reply not in settled and reply[0] in still_open
+                ])
         with db:
             before = db.total_changes
             db.executemany("INSERT OR IGNORE INTO replies (case_id, message_key, subject) VALUES (?, ?, ?)", found)
-            return db.total_changes - before
+            new = db.total_changes - before
+            db.executemany(
+                """UPDATE replies SET suggestion = ?, triage_state = ?
+                   WHERE case_id = ? AND message_key = ? AND triage_state IS NULL""", suggestions
+            )
+            return new
 
 
 def poll_replies():
@@ -544,6 +659,13 @@ Opening this preview does not create or send requests.</p>
                        FROM replies r GROUP BY r.case_id"""
                 )
             }
+            suggestions = {}
+            for reply_id, case_id, state, suggestion in db.execute(
+                """SELECT rowid, case_id, triage_state, suggestion FROM replies
+                   WHERE triage_state IN ('pending', 'unclear') ORDER BY rowid DESC"""
+            ):
+                suggestions.setdefault(case_id, []).append((reply_id, state, suggestion))
+            use_triage = triage_enabled(db)
             attempts = dict(db.execute("SELECT case_id, state FROM deliveries"))
             cases = db.execute("SELECT id, company, email, status, request_url, broker_id, is_test FROM cases ORDER BY id DESC").fetchall()
         selected_case = parse_qs(urlsplit(self.path).query).get("review", [""])[0]
@@ -566,6 +688,8 @@ Opening this preview does not create or send requests.</p>
                 action = ""
             elif request_url:
                 action = f'<a href="{escape(request_url)}" target="_blank" rel="noopener noreferrer">Open official request route</a>'
+            elif status == "Action needed" and broker:
+                action = f'<a href="{escape(broker["route"])}" target="_blank" rel="noopener noreferrer">Open official request route</a>'
             else:
                 action = f'<a href="{escape(link)}">Open email draft</a>'
             review = ""
@@ -592,7 +716,9 @@ Opening this preview does not create or send requests.</p>
                 count, subject = replies[case_id]
                 review += f'<p>{count} matched email repl{"y" if count == 1 else "ies"}. Check your mailbox for the outcome.</p>'
                 if subject:
-                    review += f'<p>Latest reply: {escape(subject)}</p>' 
+                    review += f'<p>Latest reply: {escape(subject)}</p>'
+                if status in OPEN_STATUSES:
+                    review += self.suggestion_cards(suggestions.get(case_id, []), status)
             group, guidance = STATUSES[status]
             if status == "Confirmation link failed" and request_url == BROKERS["192-uk"]["route"]:
                 action += ' · <a href="https://www.192.com/help/contact/" target="_blank" rel="noopener noreferrer">Contact 192.com</a>'
@@ -614,7 +740,7 @@ Opening this preview does not create or send requests.</p>
         if re.fullmatch(r"[0-9]{1,3}", check_result):
             count = int(check_result)
             notice = f'<p role="status">Found {count} new matched {"reply" if count == 1 else "replies"}.</p>'
-        reply_panel = self.replies_panel(mailbox, smtp, cases, replies, notice)
+        reply_panel = self.replies_panel(mailbox, smtp, cases, replies, notice, suggestions)
         show_replies_first = bool(notice)
         mail_setup = parse_qs(urlsplit(self.path).query).get("mail_setup", [""])[0]
         setup_notice = '<p class="panel" role="status">Mail settings saved. Send an SMTP test and check the reply mailbox below.</p>' if mail_setup == "saved" else ""
@@ -641,15 +767,42 @@ Opening this preview does not create or send requests.</p>
 <section id="directory">{self.directory(profile)}</section>
 </div>
 {"" if show_replies_first else reply_panel}
-<section id="settings"><h2>Settings</h2>{setup_notice}{self.profile_form(profile)}{self.provider_form()}{self.mail_form(smtp)}{self.reply_form(mailbox)}
+<section id="settings"><h2>Settings</h2>{setup_notice}{self.profile_form(profile)}{self.provider_form()}{self.mail_form(smtp)}{self.reply_form(mailbox, use_triage)}
 <details class="panel"><summary>VPN</summary>
 <p><a href="https://github.com/hassio-addons/app-tailscale" target="_blank" rel="noopener noreferrer">Set up the Tailscale exit node</a></p></details></section>'''
 
-    def replies_panel(self, mailbox, smtp, cases, replies, notice):
+    def suggestion_cards(self, suggestions, status):
+        """Show quotes as plain text. Links in a reply are never made clickable."""
         escape = html.escape
+        cards = []
+        for index, (reply_id, state, stored) in enumerate(suggestions):
+            if state == "unclear":
+                if index == 0:
+                    cards.append("<p>The latest reply has no clear outcome. Read it in your mailbox and set the status below.</p>")
+                continue
+            suggestion = json.loads(stored)
+            label, target = OUTCOMES[suggestion["outcome"]]
+            accept = f"Change status to {target}" if target and target != status else f"Keep status as {status}"
+            details = ""
+            if suggestion["asks_details"]:
+                details = "<p>This reply mentions providing details. Shutline has not sent any. Check what is needed before you share anything.</p>"
+            cards.append(f'''<div class="suggestion"><p><strong>Suggested outcome: {escape(label)}</strong></p>
+<blockquote>{escape(suggestion["quote"])}</blockquote>{details}
+<p class="muted">Matched by simple rules on this device. Check the full reply in your mailbox before you decide.</p>
+<form method="post" class="actions"><input type="hidden" name="token" value="{TOKEN}">
+<button name="triage_accept" value="{reply_id}">{escape(accept)}</button>
+<button name="triage_dismiss" value="{reply_id}">Dismiss suggestion</button></form></div>''')
+        return "".join(cards)
+
+    def replies_panel(self, mailbox, smtp, cases, replies, notice, suggestions):
+        escape = html.escape
+        to_review = {
+            case[0] for case in cases if case[3] in OPEN_STATUSES
+            and any(state == "pending" for _, state, _ in suggestions.get(case[0], []))
+        }
         items = "".join(
             f'<li><a href="#case-{case[0]}">{escape(case[1])}</a> · {replies[case[0]][0]} '
-            f'matched · {escape(replies[case[0]][1])}</li>'
+            f'matched · {escape(replies[case[0]][1])}{" · <strong>Suggestion to review</strong>" if case[0] in to_review else ""}</li>'
             for case in cases if case[0] in replies
         )
         result = f"<ul>{items}</ul>" if items else "<p>No matched replies yet.</p>"
@@ -738,13 +891,18 @@ document.querySelectorAll("[data-open-panel]").forEach(link => {{
  placeholder="{"Leave blank to keep existing password" if smtp.get("smtp_password") else "Enter app password"}"></label>
 </div><div class="actions"><button name="mail_action" value="save">Save email settings</button></div></form>{test}</details>'''
 
-    def reply_form(self, mailbox):
+    def reply_form(self, mailbox, use_triage):
         escape = html.escape
         buttons = ""
         if mailbox:
             buttons = f'''<form method="post" class="actions"><input type="hidden" name="token" value="{TOKEN}">
 <button name="imap_action" value="check">Check for replies</button>
-<button name="imap_action" value="disconnect">Disconnect mailbox</button></form>'''
+<button name="imap_action" value="disconnect">Disconnect mailbox</button></form>
+<h3>Suggested outcomes · {"On" if use_triage else "Off"}</h3>
+<p>Reads the text of matched replies on this device and suggests an outcome for you to approve. No AI model is used.
+Shutline keeps a short quote until you review it, and does not store the message. Attachments are not opened.</p>
+<form method="post"><input type="hidden" name="token" value="{TOKEN}">
+<button name="triage_enabled" value="{"no" if use_triage else "yes"}">Turn {"off" if use_triage else "on"} suggested outcomes</button></form>'''
         return f'''<details class="panel" id="imap-settings"><summary>IMAP settings · {"Configured" if mailbox else "Set up"}</summary>
 <p>Choose a dedicated mailbox or folder. Shutline checks the latest 100 message headers every 15 minutes.</p>
 <form method="post"><input type="hidden" name="token" value="{TOKEN}">
@@ -844,6 +1002,15 @@ document.querySelectorAll("[data-open-panel]").forEach(link => {{
                         db.execute("UPDATE cases SET status = 'Draft' WHERE id = ?", (case_id,))
                 self.redirect(f"#case-{case_id}")
                 return
+            if "triage_enabled" in fields:
+                set_triage({"yes": True, "no": False}[fields["triage_enabled"][0]])
+                self.redirect("#imap-settings")
+                return
+            if "triage_accept" in fields or "triage_dismiss" in fields:
+                accept = "triage_accept" in fields
+                case_id = review_suggestion(int(fields["triage_accept" if accept else "triage_dismiss"][0]), accept)
+                self.redirect(f"#case-{case_id}" if case_id else "#requests")
+                return
             if "mail_provider" in fields:
                 connect_provider(fields["mail_provider"][0], fields["provider_email"][0], fields["provider_password"][0])
                 self.redirect("?mail_setup=saved#settings")
@@ -917,6 +1084,7 @@ document.querySelectorAll("[data-open-panel]").forEach(link => {{
                     if status in ("Queued", "Delivery needs review"):
                         raise ValueError
                     db.execute("UPDATE cases SET status = ? WHERE id = ? AND status != 'Queued'", (status, int(fields["id"][0])))
+                    settle_suggestions(db, int(fields["id"][0]))
                 elif "broker" in fields:
                     broker = BROKERS[fields["broker"][0]]
                     if "prepare_email" in fields:
@@ -988,6 +1156,11 @@ def initialise_database():
             case_id INTEGER NOT NULL, message_key TEXT NOT NULL, subject TEXT NOT NULL,
             PRIMARY KEY (case_id, message_key)
         )""")
+        reply_columns = {column[1] for column in db.execute("PRAGMA table_info(replies)")}
+        for column in ("suggestion", "triage_state"):
+            if column not in reply_columns:
+                db.execute(f"ALTER TABLE replies ADD COLUMN {column} TEXT")
+        db.execute("CREATE TABLE IF NOT EXISTS triage_settings (id INTEGER PRIMARY KEY CHECK (id = 1), enabled INTEGER NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS mail_settings (id INTEGER PRIMARY KEY CHECK (id = 1), settings TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS profile (id INTEGER PRIMARY KEY CHECK (id = 1), details TEXT NOT NULL)")
         columns = {column[1] for column in db.execute("PRAGMA table_info(cases)")}

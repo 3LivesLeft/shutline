@@ -245,3 +245,9 @@ input[form="approve-batch"] {
     min-height: auto;
     vertical-align: middle;
 }
+
+.suggestion { margin: .6rem 0; padding: .65rem .75rem; border-radius: .6rem; background: var(--accent-soft); }
+.suggestion p { margin: .3rem 0; }
+.suggestion blockquote { margin: .4rem 0; padding-left: .7rem; border-left: 3px solid var(--accent); overflow-wrap: anywhere; }
+.suggestion button { border-color: var(--accent); }
+#imap-settings h3 { margin-top: 1rem; }

@@ -1,6 +1,6 @@
 # Shutline for Home Assistant
 
-Shutline is an experimental Home Assistant app for drafting and tracking personal data removal requests. Cases are stored in SQLite under the app's private data directory. Open a draft in your usual email client, review it and send it yourself. Record replies and outcomes in the dashboard. The starter directory lists verified UK request routes. Filter by two-letter country code, or add an organisation manually from any country.
+Shutline is an experimental Home Assistant app for drafting and tracking personal data removal requests. Cases are stored in SQLite under the app's private data directory. Open a draft in your usual email client, review it and send it yourself. Record outcomes in the dashboard. The starter directory lists verified UK request routes. Filter by two-letter country code, or add an organisation manually from any country.
 
 ## Install on Home Assistant OS
 
@@ -26,6 +26,18 @@ Open **Broker directory → Preview requests for your country**. Review the reci
 
 In **Settings → Reply matching**, enter the IMAP TLS settings for a dedicated mailbox or folder. Shutline checks up to the latest 100 message headers every 15 minutes. **Check for replies** runs the same check on demand. The mailbox is opened read-only. Shutline matches reply headers to the Message-ID it added to an outgoing SMTP request and records the subject. You still confirm the outcome manually.
 
+### Suggested outcomes
+
+This is off by default. Turn it on under **Settings → IMAP settings → Suggested outcomes**. Shutline then reads the text of matched replies to open cases and suggests an outcome with a quote from the reply. Nothing changes until you approve the suggestion.
+
+- Fixed rules run on your device. There is no AI model, and no reply leaves the device.
+- Only text parts of matched replies are requested. Attachments and unmatched messages are not.
+- The message text is not stored. The quote is removed when you approve or dismiss the suggestion, or save a status yourself.
+- If the wording is unclear, qualified or contradictory, Shutline says so and leaves the decision to you.
+- Shutline never replies or sends extra personal details. Links in replies are not shown as links.
+
+Suggestions can be wrong, so read the reply before you approve one. [How the rules and two small models compared](docs/reply-triage.md).
+
 This applies to SMTP requests sent from 0.5.0 onwards. To test without contacting a broker, add a manual case addressed to a second mailbox you control, send it via Shutline, and reply to the original thread.
 
 ## VPN setup
@@ -34,4 +46,8 @@ Install or reuse the [community Tailscale app](https://github.com/hassio-addons/
 
 ## Next slice
 
-Expand the verified directory as official routes are checked. Outcome recognition and public listing checks can follow after the SMTP workflow has been tested with real providers.
+Expand the verified directory as official routes are checked. Test suggested outcomes and the batch queue with real providers on a Raspberry Pi. Public listing checks can follow.
+
+## Run the tests
+
+`python3 -m unittest discover -s tests` needs only the Python standard library and sends no email.
