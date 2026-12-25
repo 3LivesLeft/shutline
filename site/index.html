@@ -49,6 +49,7 @@
       "image": "https://shutline.net/assets/social.png",
       "screenshot": "https://shutline.net/assets/dashboard.webp",
       "installUrl": "https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2F3LivesLeft%2Fshutline",
+      "license": "https://github.com/3LivesLeft/shutline/blob/main/LICENSE",
       "sameAs": "https://github.com/3LivesLeft/shutline"
     }
   ]
@@ -101,7 +102,7 @@
     <p>That part is a job for a small computer that’s always on. If you run Home Assistant, you already own one.</p>
   </div>
   <ul class="reasons">
-    <li><h3>It costs nothing</h3><p>No subscription, no trial and no paid tier. The code is on GitHub for anyone to read.</p></li>
+    <li><h3>It’s free and open source</h3><p>No subscription, no trial and no paid tier. Anyone can read, change and share the code under the MIT licence.</p></li>
     <li><h3>You stay in charge of your data</h3><p>There’s no Shutline account and no Shutline server. Your details stay on your Home Assistant device until a request needs them.</p></li>
     <li><h3>Requests come from you</h3><p>Brokers get a normal email from your own address, and the whole conversation stays in your mailbox.</p></li>
     <li><h3>It keeps going</h3><p>It sends a reminder when nobody answers, and asks again about six months after a request is finished.</p></li>
@@ -221,11 +222,27 @@
   </ol>
 </section>
 
+<section class="contribute" id="contribute">
+  <div>
+    <h2>Help make it better</h2>
+    <p class="lead">Shutline is open source and contributions are welcome. You don’t need to write code to help.</p>
+    <p class="actions">
+      <a class="button" href="https://github.com/3LivesLeft/shutline/blob/main/CONTRIBUTING.md">How to contribute</a>
+      <a class="text" href="https://github.com/3LivesLeft/shutline/issues">See open issues</a>
+    </p>
+  </div>
+  <ul>
+    <li><h3>Suggest a broker</h3><p>Know a company with an official removal page? Send the link and the country it covers. This helps everyone who lives there.</p></li>
+    <li><h3>Report a reply it misread</h3><p>Share the wording with your personal details taken out, and the rules can learn to handle it.</p></li>
+    <li><h3>Improve the code</h3><p>It’s Python with no dependencies to install, and the tests never send an email.</p></li>
+  </ul>
+</section>
+
 <section class="questions" id="questions">
   <h2>Questions</h2>
   <div>
     <details open><summary><h3>What is a data broker?</h3></summary><p>A company that gathers personal details, often from public records, websites and other businesses, and sells or shares them. Some run people-search sites. Others sell contact details to sales teams or audiences to advertisers.</p></details>
-    <details><summary><h3>Is Shutline really free?</h3></summary><p>Yes. There’s no paid version, no account and no advertising. It’s an open source project, and you can read or change the code on <a href="https://github.com/3LivesLeft/shutline">GitHub</a>.</p></details>
+    <details><summary><h3>Is Shutline really free?</h3></summary><p>Yes. There’s no paid version, no account and no advertising. It’s open source under the <a href="https://github.com/3LivesLeft/shutline/blob/main/LICENSE">MIT licence</a>, so you can use, change and share it.</p></details>
     <details><summary><h3>How does it compare with a paid data removal service?</h3></summary><p>With a paid service, you give a company your details and it acts for you. Shutline runs in your home and writes as you, for free. The trade-off is that you fill in any web forms yourself, and a paid service may cover more brokers.</p></details>
     <details><summary><h3>Do I need Home Assistant?</h3></summary><p>Yes. Shutline is a Home Assistant app, which used to be called an add-on, and apps need Home Assistant OS. Home Assistant is free, open source home automation software. <a href="https://www.home-assistant.io/installation/">See how to install it</a>.</p></details>
     <details><summary><h3>Which email accounts work?</h3></summary><p>Gmail, iCloud Mail, Yahoo Mail and Fastmail have guided setup. Other providers work if they offer SMTP and IMAP with a password. Outlook.com and Hotmail don’t work, because they need a sign-in method that Shutline doesn’t support.</p></details>
@@ -242,6 +259,8 @@
     <p>Shutline is an independent project. It isn’t affiliated with Home Assistant or with any company named on this page.</p>
     <nav aria-label="Footer">
       <a href="https://github.com/3LivesLeft/shutline">Source code</a>
+      <a href="https://github.com/3LivesLeft/shutline/blob/main/CONTRIBUTING.md">Contribute</a>
+      <a href="https://github.com/3LivesLeft/shutline/blob/main/LICENSE">MIT licence</a>
       <a href="https://github.com/3LivesLeft/shutline/issues">Report a problem</a>
       <a href="https://www.home-assistant.io/">Home Assistant</a>
     </nav>

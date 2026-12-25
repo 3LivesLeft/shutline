@@ -131,6 +131,17 @@ section { padding: var(--gap) var(--gutter); scroll-margin-top: 0; }
 .copy code { flex: 1; padding: .85rem 1rem; font: 500 1rem/1.4 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; align-self: center; }
 .copy button { font: inherit; font-weight: 650; min-width: 6rem; min-height: 48px; border: 0; background: var(--navy); color: var(--mint); cursor: pointer; }
 
+/* Contribute */
+.contribute { background: var(--navy); color: var(--white); display: grid; grid-template-columns: 1fr 1.05fr; gap: 3.5rem 7vw; }
+.contribute .lead { margin: 1.5rem 0 2rem; }
+.contribute .button { background: var(--mint); color: var(--navy); }
+.contribute .button:hover, .contribute .button:focus-visible { background: var(--white); }
+.contribute ul { border-top: 2px solid var(--mint); }
+.contribute li { padding: 1.5rem 0; border-bottom: 1px solid rgb(255 255 255 / .25); }
+.contribute li:last-child { border: 0; }
+.contribute h3 { color: var(--mint); }
+.contribute li p { color: #d3d6e8; }
+
 /* Questions */
 .questions { display: grid; grid-template-columns: 1fr 2fr; gap: 2rem 6vw; }
 .questions > div { border-top: 2px solid var(--navy); }
@@ -160,7 +171,7 @@ footer svg { width: 100%; color: var(--mint); margin-bottom: -14%; }
     .route { grid-template-columns: minmax(0, 1fr); }
     .route li, .route li:first-child, .route li:last-child { margin: 0; min-height: 0; padding: 1.75rem 1.5rem 1.75rem 4.5rem; clip-path: polygon(3rem 0, 100% 0, 100% 100%, 0 100%); }
     .brokers > div { position: static; }
-    .brokers, .install, .questions { grid-template-columns: minmax(0, 1fr); }
+    .brokers, .install, .contribute, .questions { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 700px) {
     .columns, .reasons li, .mail, .limits ul { grid-template-columns: minmax(0, 1fr); }
