@@ -1,5 +1,17 @@
 # Shutline for Home Assistant
 
+[![Version](https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2F3LivesLeft%2Fshutline%2Fmain%2Fshutline%2Fconfig.yaml&query=%24.version&label=version&color=0b7363)](https://github.com/3LivesLeft/shutline/blob/main/shutline/config.yaml)
+[![Stage: experimental](https://img.shields.io/badge/stage-experimental-orange)](https://github.com/3LivesLeft/shutline/blob/main/shutline/config.yaml)
+[![Home Assistant app](https://img.shields.io/badge/Home%20Assistant-app-18BCF2?logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
+[![Supports aarch64](https://img.shields.io/badge/aarch64-yes-0b7363)](https://github.com/3LivesLeft/shutline/blob/main/shutline/config.yaml)
+[![Supports amd64](https://img.shields.io/badge/amd64-yes-0b7363)](https://github.com/3LivesLeft/shutline/blob/main/shutline/config.yaml)
+
+[![GitHub stars](https://img.shields.io/github/stars/3LivesLeft/shutline?style=flat&logo=github)](https://github.com/3LivesLeft/shutline/stargazers)
+[![Open issues](https://img.shields.io/github/issues/3LivesLeft/shutline)](https://github.com/3LivesLeft/shutline/issues)
+[![Last commit](https://img.shields.io/github/last-commit/3LivesLeft/shutline/main)](https://github.com/3LivesLeft/shutline/commits/main)
+[![MIT licence](https://img.shields.io/github/license/3LivesLeft/shutline?label=licence)](LICENSE)
+[![Contributions welcome](https://img.shields.io/badge/contributions-welcome-0b7363)](CONTRIBUTING.md)
+
 Shutline asks data brokers to remove your personal data. Enter your details once, connect your email and press start. Shutline sends the requests from your own address, reads the replies, records the outcomes and follows up. It asks you only for what it can't do.
 
 Shutline is free and open source under the [MIT licence](LICENSE), and [contributions are welcome](CONTRIBUTING.md).
@@ -8,7 +20,7 @@ Your data stays in the app's private folder on your Home Assistant device. Shutl
 
 ## Install on Home Assistant OS
 
-[Add the Shutline repository to Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2F3LivesLeft%2Fshutline).
+[![Add the Shutline repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2F3LivesLeft%2Fshutline)
 
 You can also open **Settings → Apps → Install app → ⋮ → Repositories** and add `https://github.com/3LivesLeft/shutline`. Find **Shutline** in the app store, select **Install**, then **Start** and **Open Web UI**. The Marketplace's GitHub import does not install Supervisor apps.
 
