@@ -256,7 +256,8 @@ def suggest(text):
     if blocking:
         return result("action_needed")
     if "promise" in found or "receipt" in found:
-        found["acknowledged"] = found.get("promise") or found["receipt"]
+        # "We have received your email" is clearer than a promise such as "We'll delete your profile".
+        found["acknowledged"] = found.get("receipt") or found["promise"]
         return result("acknowledged")
     return result("action_needed") if asks else None
 

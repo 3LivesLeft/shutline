@@ -115,6 +115,10 @@ class TriageRules(unittest.TestCase):
         case = next(case for case in CASES if case["id"] == "ack-six-days-boilerplate")
         self.assertEqual(triage.suggest(case["body"])["asks_details"], True)
 
+    def test_a_promise_to_delete_is_not_the_quote(self):
+        answer = triage.suggest("Thanks for contacting us. We’ve received your email.\n\n- Submit the Removal form. We’ll delete your profile and keep your details on a suppression list.")
+        self.assertEqual((answer["outcome"], answer["quote"]), ("acknowledged", "We've received your email."))
+
     def test_original_request_is_ignored(self):
         self.assertIsNone(triage.suggest("Noted.\n\nOn Tue, 23 Dec 2026 at 10:02, A <a@example.org>\nwrote:\n\n> We have deleted your data."))
         self.assertIsNone(triage.suggest("Noted.\n\n-----Original Message-----\nWe have deleted your data."))
