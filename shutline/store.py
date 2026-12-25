@@ -157,6 +157,7 @@ def initialise():
             ("deliveries", "message_id", "TEXT"), ("replies", "suggestion", "TEXT"), ("replies", "triage_state", "TEXT"),
             ("replies", "sender", "TEXT"), ("replies", "received", "TEXT"), ("replies", "previous", "TEXT"),
             ("cases", "request_url", "TEXT"), ("cases", "is_test", "INTEGER NOT NULL DEFAULT 0"), ("cases", "broker_id", "TEXT"),
+            ("cases", "replaced_by", "INTEGER"),  # The newer request to the same broker. The old one stays as history.
         ):
             if column not in {row[1] for row in db.execute(f"PRAGMA table_info({table})")}:
                 db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")

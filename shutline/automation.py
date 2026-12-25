@@ -18,6 +18,7 @@ from store import DONE, address
 
 TOKEN = secrets.token_urlsafe()
 RETRY = timedelta(minutes=15)
+REPEAT_DAYS = 183  # Brokers can collect the same data again, so a finished request is repeated.
 REPLY_DAYS, EXTRA_DAYS = 30, 14  # How long to wait for a first reply, and after a reminder or "two more weeks".
 FRESH = timedelta(days=2)  # Shutline only says that nobody replied if it has looked this recently.
 # Events that start the wait for an answer. An acknowledgement does not start it again.
@@ -26,6 +27,7 @@ WAIT_EVENTS = ("sent", "sent_checked", "form_sent", "confirmed", "you_replied", 
 BOUNCE = re.compile(r"mailer-daemon|postmaster@|mail delivery (?:sub)?system", re.I)
 FAILED = re.compile(r"fail|undeliver|returned|not (?:be )?delivered|rejected", re.I)
 DELAYED = re.compile(r"delay|warning", re.I)
+REPEAT = (*DONE, "No reply")
 ADD_TO = ("Sent", "No reply", *DONE)  # Requests that can take more details.
 # Reply outcomes and the status each one suggests. An acknowledgement leaves the status alone.
 OUTCOMES = {
@@ -63,18 +65,48 @@ def snapshot(broker, profile, options):
     return sender, recipient, subject, body, fingerprint(broker["id"], sender, recipient, subject, body)
 
 
+def repeats(db):
+    return store.get_state(db, "repeat", True)
+
+
+def repeat_due(db):
+    """When each finished request may be repeated, as {case_id: time}. An unrecorded date is not guessed: the wait starts
+    when this version first ran."""
+    began = store.get_state(db, "repeat_from")
+    due = {}
+    for case_id, ended in db.execute(
+        f"""SELECT c.id, (SELECT MAX(at) FROM events e WHERE e.case_id = c.id AND e.kind = 'status') FROM cases c
+            WHERE c.is_test = 0 AND c.replaced_by IS NULL AND c.status IN ({','.join('?' * len(REPEAT))})""", REPEAT):
+        if ended or began:
+            due[case_id] = datetime.fromisoformat(ended or began) + timedelta(days=REPEAT_DAYS)
+    return due
+
+
 def to_approve(db):
-    """Brokers for the user's country that have no request and have not been left out."""
+    """Brokers for the user's country that have no request, or one that is due again, and have not been left out."""
     region = store.read_profile(db).get("region")
     skipped = {row[0] for row in db.execute("SELECT broker_id FROM skipped_brokers")}
-    used = set()
-    for broker_id, url, status, delivery in db.execute(
-        "SELECT c.broker_id, c.request_url, c.status, d.case_id FROM cases c LEFT JOIN deliveries d ON d.case_id = c.id"
+    used, now = set(), datetime.now(timezone.utc)
+    again = {case_id for case_id, at in repeat_due(db).items() if at <= now} if repeats(db) else set()
+    for case_id, broker_id, url, status, delivery in db.execute(
+        """SELECT c.id, c.broker_id, c.request_url, c.status, d.case_id FROM cases c LEFT JOIN deliveries d ON d.case_id = c.id
+           WHERE c.replaced_by IS NULL"""
     ):
         broker = directory.for_case(broker_id, url)
-        if broker and (delivery is not None or status != "Draft"):
+        if broker and case_id not in again and (delivery is not None or status != "Draft"):
             used.add(broker["id"])
     return [b for b in directory.for_region(region) if b["id"] not in skipped | used]
+
+
+def _replace(db, broker, new_id):
+    """A new request takes over from a finished one. Returns True if there was one."""
+    old = [case_id for case_id, broker_id, url in db.execute(
+        f"""SELECT id, broker_id, request_url FROM cases WHERE id != ? AND is_test = 0 AND replaced_by IS NULL
+            AND status IN ({','.join('?' * len(REPEAT))})""", (new_id, *REPEAT)) if directory.for_case(broker_id, url) is broker]
+    db.executemany("UPDATE cases SET replaced_by = ? WHERE id = ?", [(new_id, case_id) for case_id in old])
+    db.executemany("DELETE FROM reminders WHERE case_id = ? AND state = 'queued'", [(case_id,) for case_id in old])
+    db.executemany("DELETE FROM additions WHERE case_id = ? AND state = 'queued'", [(case_id,) for case_id in old])
+    return bool(old)
 
 
 def _queue(db, broker, sender, recipient, subject, body, event):
@@ -84,14 +116,16 @@ def _queue(db, broker, sender, recipient, subject, body, event):
     db.execute("UPDATE cases SET status = 'Queued', email = ? WHERE id = ?", (recipient, case_id))
     db.execute("INSERT INTO send_queue VALUES (?, ?, ?, ?)", (case_id, sender, recipient, body))
     db.execute("INSERT OR REPLACE INTO approvals VALUES (?, ?, ?, ?, ?, ?)", (case_id, sender, recipient, subject, body, store.now()))
-    store.log(db, event, case_id)
+    again = _replace(db, broker, case_id)
+    store.log(db, "repeat_queued" if again and event == "auto_queued" else event, case_id)
 
 
-def _add_form(db, broker):
+def _add_form(db, broker, event=None):
     case_id = db.execute(
         "INSERT INTO cases (company, email, status, request_url, broker_id) VALUES (?, '', 'Action needed', ?, ?)",
         (broker["name"], broker["route"], broker["id"])).lastrowid
-    store.log(db, "form_added", case_id)
+    again = _replace(db, broker, case_id)
+    store.log(db, event or ("repeat_form" if again else "form_added"), case_id)
 
 
 def approve(approvals, forms, shown):
@@ -147,6 +181,7 @@ def hold(db, case_id, reason):
     db.execute("DELETE FROM send_queue WHERE case_id = ?", (case_id,))
     db.execute("DELETE FROM approvals WHERE case_id = ?", (case_id,))
     db.execute("UPDATE cases SET status = 'Draft' WHERE id = ?", (case_id,))
+    db.execute("UPDATE cases SET replaced_by = NULL WHERE replaced_by = ?", (case_id,))
     store.log(db, "held", case_id, reason)
 
 
@@ -188,6 +223,7 @@ def cancel_queued(case_id):
             db.execute("DELETE FROM approvals WHERE case_id = ?", (case_id,))
             db.execute("UPDATE cases SET status = 'Draft' WHERE id = ?", (case_id,))
             db.execute("INSERT OR IGNORE INTO skipped_brokers SELECT broker_id FROM cases WHERE id = ? AND broker_id IS NOT NULL", (case_id,))
+            db.execute("UPDATE cases SET replaced_by = NULL WHERE replaced_by = ?", (case_id,))  # The earlier result stands.
             store.log(db, "cancelled", case_id)
             return True
     return False
@@ -222,7 +258,7 @@ def switch_to_email(db):
     for case_id, broker_id in db.execute(
         """SELECT id, broker_id FROM cases c WHERE status = 'Action needed' AND email = '' AND broker_id IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.case_id = c.id)
-           AND NOT EXISTS (SELECT 1 FROM events e WHERE e.case_id = c.id AND e.kind != 'form_added')"""
+           AND NOT EXISTS (SELECT 1 FROM events e WHERE e.case_id = c.id AND e.kind NOT IN ('form_added', 'repeat_form'))"""
     ).fetchall():
         if directory.BROKERS.get(broker_id, {}).get("email"):
             db.execute("UPDATE cases SET status = 'Draft', request_url = NULL WHERE id = ?", (case_id,))
@@ -302,6 +338,8 @@ def undo_reply(reply_id):
 def drain_one():
     """Send at most one approved email. Pausing and changes are checked in the same transaction as the claim."""
     with store.connect(write=True) as db:
+        if not store.get_state(db, "repeat_from"):
+            store.set_state(db, "repeat_from", store.now())
         switch_to_email(db)
         run_automatic(db)
         options = store.smtp_options(db)
@@ -451,6 +489,16 @@ def finish_task(case_id, step):
             store.set_status(db, case_id, "Action needed", "not_found")
         elif step == "wait" and status == "Sent":
             store.log(db, "waiting", case_id)
+        elif step == "not_listed" and status == "Action needed" and not email and broker.get("search"):
+            store.log(db, "not_listed", case_id)
+            store.set_status(db, case_id, "No data held")
+        elif step == "listed_again" and status in REPEAT and broker.get("search"):
+            if not db.execute("SELECT 1 FROM cases WHERE id = ? AND replaced_by IS NOT NULL", (case_id,)).fetchone():
+                _add_form(db, broker, "listed_again")
+        elif step == "repeat_off" and broker:
+            db.execute("INSERT OR IGNORE INTO skipped_brokers VALUES (?)", (broker["id"],))
+        elif step == "repeat_on" and broker:
+            db.execute("DELETE FROM skipped_brokers WHERE broker_id = ?", (broker["id"],))
         elif step == "stop_waiting" and status == "Sent":
             db.execute("DELETE FROM reminders WHERE case_id = ? AND state = 'queued'", (case_id,))
             store.set_status(db, case_id, "No reply")
@@ -462,6 +510,11 @@ def finish_task(case_id, step):
         elif step == "cancel_addition":
             if db.execute("UPDATE additions SET state = 'skipped' WHERE case_id = ? AND state = 'queued'", (case_id,)).rowcount:
                 store.log(db, "addition_cancelled", case_id)
+
+
+def set_repeats(on):
+    with store.connect(write=True) as db:
+        store.set_state(db, "repeat", bool(on))
 
 
 def restore_broker(broker_id):
@@ -673,10 +726,11 @@ def load_cases(db):
     looked = bool(store.mailbox_settings(db) and checked and datetime.now(timezone.utc) - datetime.fromisoformat(checked) < FRESH)
     today = datetime.now().astimezone().date()
     # Replies that Shutline understood are recorded at the next run, so they are not shown as tasks.
+    due, skipped = repeat_due(db) if repeats(db) else {}, {row[0] for row in db.execute("SELECT broker_id FROM skipped_brokers")}
     settled = ("reviewed", "applied", "pending") if is_automatic(db) else ("reviewed", "applied")
     cases = []
     for case_id, company, email, status, url, broker_id in db.execute(
-        "SELECT id, company, email, status, request_url, broker_id FROM cases WHERE is_test = 0 AND status != 'Archived' ORDER BY id"
+        "SELECT id, company, email, status, request_url, broker_id FROM cases WHERE is_test = 0 AND replaced_by IS NULL AND status != 'Archived' ORDER BY id"
     ):
         waiting = [r for r in replies.get(case_id, []) if r["state"] not in settled] if status in OPEN_STATUSES else []
         applied = next((r for r in replies.get(case_id, []) if r["state"] == "applied"), None)
@@ -686,8 +740,9 @@ def load_cases(db):
             "applied": applied if applied and OUTCOMES[applied["suggestion"]["outcome"]][1] == status else None,
             "sent": deliveries.get(case_id) == "accepted" or case_id in sent,
             "reminder": reminders.get(case_id), "since": started.get(case_id), "late": None, "proposal": None,
-            "additions": additions.get(case_id, []),
+            "additions": additions.get(case_id, []), "repeat": due.get(case_id),
         }
+        case["repeat_off"] = bool(case["broker"]) and case["broker"]["id"] in skipped
         by_email = case["delivery"] == "accepted"
         ends = _wait_ends(case["since"], extended.get(case_id), case["reminder"])
         queued = case["reminder"] and case["reminder"]["state"] == "queued"
@@ -723,7 +778,8 @@ def overview(db):
         needs.append({"kind": "automatic"})  # Asked once, after an update from a version that asked about every step.
     pending = to_approve(db) if profile and store.can_send(options) and not automatic else []
     if pending:
-        needs.append({"kind": "approve", "brokers": pending, "held": bool(db.execute(
+        asked = {case["broker"]["id"] for case in cases if case["broker"]}
+        needs.append({"kind": "approve", "brokers": pending, "again": all(b["id"] in asked for b in pending), "held": bool(db.execute(
             """SELECT 1 FROM cases c WHERE c.status = 'Draft' AND c.broker_id IS NOT NULL
                AND (SELECT kind FROM events e WHERE e.case_id = c.id ORDER BY e.id DESC LIMIT 1) = 'held' LIMIT 1""").fetchone())})
     adding = [case for case in cases if case["addition"] and not automatic]
@@ -743,7 +799,7 @@ def overview(db):
     follow_ups = sum(bool(case["reminder"]) and case["reminder"]["state"] == "queued" and case["status"] == "Sent" for case in cases)
     follow_ups += sum(item["state"] == "queued" for case in cases for item in case["additions"])
     return {
-        "cases": cases, "groups": groups, "automatic": automatic, "needs": needs, "total": len(cases),
+        "cases": cases, "groups": groups, "automatic": automatic, "repeats": repeats(db), "needs": needs, "total": len(cases),
         "sent": sum(case["sent"] for case in cases), "progress": groups["progress"] + groups["waiting"],
         "waiting": groups["waiting"] + follow_ups, "completed": groups["completed"], "refused": groups["refused"], "closed": groups["closed"],
         "paused": bool(store.get_state(db, "paused")), "retrying": problem.get("kind") == "later",

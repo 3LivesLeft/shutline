@@ -314,9 +314,9 @@ def _reply_senders(db):
     """Who may answer each open request, for help desks that reply without the reference to the original email."""
     rows = db.execute(
         f"""SELECT c.id, COALESCE(a.recipient, c.email), c.broker_id,
-                   (SELECT MIN(at) FROM events e WHERE e.case_id = c.id AND e.kind = 'sent')
+                   (SELECT MIN(at) FROM events e WHERE e.case_id = c.id AND e.kind IN ('sent', 'uncertain'))
             FROM cases c JOIN deliveries d ON d.case_id = c.id AND d.state = 'accepted' LEFT JOIN approvals a ON a.case_id = c.id
-            WHERE c.is_test = 0 AND c.status IN ({','.join('?' * len(OPEN_STATUSES))})""", OPEN_STATUSES
+            WHERE c.is_test = 0 AND c.replaced_by IS NULL AND c.status IN ({','.join('?' * len(OPEN_STATUSES))})""", OPEN_STATUSES
     ).fetchall()
     # A whole domain counts only for brokers in the directory. Others could use a shared one, such as gmail.com.
     return [(case_id, recipient.lower() if broker not in directory.BROKERS else "@" + recipient.lower().rpartition("@")[2], sent)
@@ -404,7 +404,7 @@ def sync_replies(check_connection=False):
                 sent[case_id] = sent.get(case_id, "") + "\n" + body
             settled = set(db.execute("SELECT case_id, message_key FROM replies WHERE triage_state IS NOT NULL"))
             still_open = {row[0] for row in db.execute(
-                f"SELECT id FROM cases WHERE status IN ({','.join('?' * len(OPEN_STATUSES))})", OPEN_STATUSES
+                f"SELECT id FROM cases WHERE replaced_by IS NULL AND status IN ({','.join('?' * len(OPEN_STATUSES))})", OPEN_STATUSES
             )}
         if not settings or not known and not check_connection:
             return 0

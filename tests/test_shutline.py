@@ -305,7 +305,8 @@ class AppTest(unittest.TestCase):
     def test_upgrade_preserves_data_and_is_repeatable(self):
         store.initialise()
         for table, rows in self.before.items():
-            self.assertEqual(self.sql(f"SELECT * FROM {table}"), rows)
+            added = 1 if table == "cases" else 0  # New columns start empty.
+            self.assertEqual(self.sql(f"SELECT * FROM {table}"), [(*row, *[None] * added) for row in rows])
 
     def test_bodies_are_not_read_until_enabled(self):
         FakeMailbox.messages["10"] = message("10", "We have deleted your data.")
@@ -1377,6 +1378,113 @@ class Automatic(LateReplies):
             automation.drain_one()
             self.assertEqual(self.send.call_count, 1)
             self.assertIn("Approve 1 message", self.request())
+
+    def finished(self, days, outcome="We have deleted your data."):
+        self.begin()
+        self.reply(5, outcome)
+        self.check()
+        self.send.reset_mock()
+        self.age(days)
+        self.looked()
+
+    def rows(self):
+        return self.sql("SELECT id, status, replaced_by FROM cases WHERE broker_id = 'cognism-uk' ORDER BY id")
+
+    def test_a_finished_request_is_repeated_once_after_six_months(self):
+        self.finished(180)
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 0)
+        self.assertIn("the next request is around", self.request("broker?id=cognism-uk"))
+        self.age(4)
+        self.looked()
+        for _ in range(4):
+            automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+        self.assertEqual(self.rows(), [(1, "Deleted", 2), (2, "Sent", None)])
+        self.assertEqual(self.sql("SELECT COUNT(DISTINCT message_id) FROM deliveries"), [(2,)])
+        page = self.request("broker?id=cognism-uk")
+        self.assertIn("Six months have passed", page)
+        self.assertIn("Earlier requests", page)
+        # The old answer is still in the inbox and must not finish the new request.
+        self.unthreaded(6, "We have deleted your data.", date=format_datetime(datetime.now(timezone.utc) - timedelta(days=100)))
+        self.check()
+        self.assertEqual(self.rows()[1], (2, "Sent", None))
+        self.unthreaded(7, "We have deleted your data.")
+        self.check()
+        self.assertEqual(self.rows(), [(1, "Deleted", 2), (2, "Deleted", None)])
+
+    def test_an_uncertain_repeat_is_not_sent_again(self):
+        self.finished(200)
+        self.send.side_effect = TimeoutError
+        for _ in range(3):
+            automation.drain_one()
+        self.assertEqual((self.send.call_count, self.rows()[1]), (1, (2, "Delivery needs review", None)))
+        # Once the user says it was sent, the old answer still does not count.
+        self.request(case=2, step="was_sent")
+        self.unthreaded(6, "We have deleted your data.", date=format_datetime(datetime.now(timezone.utc) - timedelta(days=100)))
+        self.check()
+        self.assertEqual(self.rows()[1], (2, "Sent", None))
+
+    def test_open_and_refused_requests_are_not_repeated(self):
+        self.finished(400, "We have refused your request.")
+        self.assertEqual(self.status("cognism-uk"), "Refused")
+        automation.drain_one()
+        self.request(id=1, status="Sent")
+        self.sql("INSERT INTO reminders VALUES (1, 'accepted', 'a', 'b', 's', 'b', '2020-01-01T00:00:00+00:00', NULL)")
+        self.age(400)
+        automation.drain_one()
+        self.assertEqual((self.send.call_count, len(self.rows())), (0, 1))
+
+    def test_repeats_can_be_stopped(self):
+        self.finished(200)
+        self.request("settings", suggest="auto", repeat_shown="1")
+        automation.drain_one()
+        self.assertEqual(len(self.rows()), 1)
+        self.request(case=1, step="repeat_off")
+        self.request("settings", suggest="auto", repeat_shown="1", repeat="yes")
+        automation.drain_one()
+        self.assertEqual(len(self.rows()), 1)
+        self.assertIn("Shutline won’t ask them again", self.request("broker?id=cognism-uk"))
+        self.request(case=1, step="repeat_on")
+        self.request(do="pause")
+        automation.drain_one()
+        self.assertEqual((self.send.call_count, self.rows()), (0, [(1, "Deleted", 2), (2, "Queued", None)]))
+        # Stopping the email brings the earlier result back.
+        self.request(cancel_queued="2")
+        self.request(do="resume")
+        automation.drain_one()
+        self.assertEqual((self.send.call_count, self.rows()), (0, [(1, "Deleted", None), (2, "Draft", None)]))
+        self.assertIn("Data deleted", self.request("broker?id=cognism-uk"))
+
+    def test_repeats_ask_first_unless_automatic(self):
+        self.finished(200)
+        self.request("settings", suggest="yes", repeat_shown="1", repeat="yes")
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 0)
+        self.assertIn("time to ask again", self.request())
+        self.approve("cognism-uk", path="approve")
+        automation.drain_one()
+        self.assertEqual((self.send.call_count, self.rows()), (1, [(1, "Deleted", 2), (2, "Sent", None)]))
+
+    def test_an_unrecorded_date_starts_the_wait_now(self):
+        self.finished(400)
+        self.sql("UPDATE events SET at = NULL")
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 0)
+        self.sql("UPDATE app_state SET value = ? WHERE key = 'repeat_from'", json.dumps("2020-01-01T00:00:00+00:00"))
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+
+    def test_check_a_public_listing_yourself(self):
+        self.begin(0, "cognism-uk", forms=["192-uk"])
+        case_id = self.sql("SELECT id FROM cases WHERE broker_id = '192-uk'")[0][0]
+        self.assertIn(directory.BROKERS["192-uk"]["search"], self.request("broker?id=192-uk"))
+        self.request(case=case_id, step="not_listed")
+        self.assertEqual(self.status("192-uk"), "No data held")
+        for _ in range(2):  # A second click adds nothing.
+            self.request(case=case_id, step="listed_again")
+        self.assertEqual(self.sql("SELECT status FROM cases WHERE broker_id = '192-uk' ORDER BY id"), [("No data held",), ("Action needed",)])
+        self.assertIn("Fill in their form", self.request("broker?id=192-uk"))
 
     def test_unticked_setup_asks_first(self):
         self.request("setup", do="save_details", **self.DETAILS)

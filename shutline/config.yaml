@@ -1,5 +1,5 @@
 name: Shutline
-version: "0.11.3"
+version: "0.12.0"
 slug: shutline
 description: Ask data brokers to remove your personal data, then track their replies.
 url: https://github.com/3LivesLeft/shutline

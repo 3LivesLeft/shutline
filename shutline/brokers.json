@@ -13,7 +13,8 @@
     "relevance": "A UK people-search site. Consider removal if you find a listing that matches you.",
     "form_fields": "First name, surname, postcode and email. Telephone is optional.",
     "confirms_by_email": true,
-    "contact": "https://www.192.com/help/contact/"
+    "contact": "https://www.192.com/help/contact/",
+    "search": "https://www.192.com/people/"
   },
   {
     "id": "experian-marketing-uk",
@@ -356,7 +357,8 @@
     "checked": "2026-12-25",
     "form_fields": "The web address of your listing and your email address.",
     "confirms_by_email": true,
-    "contact": "https://www.spokeo.com/contact"
+    "contact": "https://www.spokeo.com/contact",
+    "search": "https://www.spokeo.com/"
   },
   {
     "id": "radaris-us",
