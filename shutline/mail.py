@@ -7,9 +7,12 @@ import re
 import smtplib
 import ssl
 import threading
+import unicodedata
+from datetime import timezone
 from email.message import EmailMessage
 from email.parser import BytesHeaderParser
 from email.policy import default
+from email.utils import parsedate_to_datetime
 
 import store
 import triage
@@ -52,7 +55,7 @@ MAIL_PROVIDERS = {
     },
 }
 REPLY_LOCK = threading.Lock()
-REPLY_HEADERS = "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID IN-REPLY-TO REFERENCES SUBJECT)])"
+REPLY_HEADERS = "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID IN-REPLY-TO REFERENCES SUBJECT FROM DATE)])"
 OPEN_STATUSES = ("Sent", "Action needed", "Awaiting email confirmation", "Confirmation link failed", "No reply")
 
 
@@ -280,6 +283,22 @@ def set_triage(enabled):
             db.execute("UPDATE replies SET suggestion = NULL, triage_state = NULL WHERE triage_state != 'reviewed'")
 
 
+def _header(header, name):
+    """One header as a short line of visible text. Anyone can write these, so they are only ever shown."""
+    try:
+        text = str(header.get(name, ""))
+    except (ValueError, IndexError, AttributeError, TypeError):  # Some malformed headers cannot be parsed.
+        return ""
+    return " ".join("".join(c if unicodedata.category(c)[0] != "C" else " " for c in text).split())[:240]
+
+
+def _received(header):
+    try:
+        return parsedate_to_datetime(_header(header, "Date")).astimezone(timezone.utc).isoformat(timespec="seconds")
+    except (ValueError, TypeError, OverflowError, IndexError):
+        return None
+
+
 def _find_replies(mailbox, known):
     """Match the latest message headers to requests. Returns replies and their mailbox IDs."""
     status, ids = mailbox.uid("search", None, "ALL")
@@ -304,7 +323,7 @@ def _find_replies(mailbox, known):
         if case_id is None:
             continue
         key = str(header.get("Message-ID") or hashlib.sha256(raw).hexdigest())
-        found.append((case_id, key, str(header.get("Subject", ""))[:240]))
+        found.append((case_id, key, _header(header, "Subject"), _header(header, "From"), _received(header)))
         # A server may send the UID before or after the header text.
         trailer = rows[index + 1] if index + 1 < len(rows) and isinstance(rows[index + 1], bytes) else b""
         uid = re.search(rb"\bUID (\d+)", row[0]) or re.search(rb"\bUID (\d+)", trailer)
@@ -346,10 +365,13 @@ def sync_replies(check_connection=False):
         new = 0
         with store.connect(write=True) as db:
             for reply in found:
-                added = db.execute("INSERT OR IGNORE INTO replies (case_id, message_key, subject) VALUES (?, ?, ?)", reply)
+                added = db.execute("INSERT OR IGNORE INTO replies (case_id, message_key, subject, sender, received) VALUES (?, ?, ?, ?, ?)", reply)
                 if added.rowcount:
                     new += 1
                     store.log(db, "reply", reply[0])
+                else:  # Replies found by an older version have no sender yet.
+                    db.execute("UPDATE replies SET sender = ?, received = ? WHERE case_id = ? AND message_key = ? AND sender IS NULL",
+                               (reply[3], reply[4], reply[0], reply[1]))
             db.executemany(
                 """UPDATE replies SET suggestion = ?, triage_state = ?
                    WHERE case_id = ? AND message_key = ? AND triage_state IS NULL""", suggestions

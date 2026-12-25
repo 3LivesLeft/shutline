@@ -1,6 +1,7 @@
 """HTML for every screen. Text from outside is always escaped, and links are relative for Home Assistant Ingress."""
 
 import html
+import re
 from datetime import date, datetime, timedelta
 from urllib.parse import quote, urlencode
 
@@ -624,6 +625,18 @@ def follow_up_card(case):
     return ""
 
 
+def reply_details(reply):
+    """Which email Shutline matched, so that the user can find it."""
+    if not reply["sender"]:
+        return '<p class="small">Shutline hasn’t recorded who sent this. Select “Check for replies” in Settings. If this doesn’t change, the email may have been moved or deleted.</p>'
+    rows = [("From", reply["sender"]), ("Subject", reply["subject"] or "No subject")]
+    if reply["received"]:
+        rows.append(("Sent", when(reply["received"])))
+    bounced = "<p><strong>This may be a delivery failure, not a reply.</strong> If the email says your message couldn’t be delivered, use their official page instead.</p>" if re.search(
+        r"mailer-daemon|postmaster@|mail delivery (?:sub)?system", reply["sender"], re.I) else ""
+    return '<dl class="envelope">' + "".join(f"<div><dt>{key}</dt><dd>{e(value)}</dd></div>" for key, value in rows) + "</dl>" + bounced
+
+
 def task_card(case):
     """The next step for this request, with one main action."""
     status, broker, name = case["status"], case["broker"] or {}, e(case["company"])
@@ -638,14 +651,15 @@ Look for “{directory.SUBJECT}” in your Sent folder.</p>{step("was_sent", "Ye
 <p class="small">Shutline won’t send it again, so {name} never gets it twice.</p></section>'''
     if case["replies"]:
         latest = case["replies"][0]
+        found = reply_details(latest)
         if latest["state"] != "pending":
-            return f'''<section class="card focus"><h2>{name} replied</h2><p>Read the email in your inbox. Then choose what it said.</p>{outcome_choices(case, "What did they say?")}</section>'''
+            return f'''<section class="card focus"><h2>{name} replied</h2>{found}<p>Read the email in your inbox. Then choose what it said.</p>{outcome_choices(case, "What did they say?")}</section>'''
         suggestion = latest["suggestion"]
         label, target = OUTCOMES[suggestion["outcome"]]
         accept = {"Deleted": "Yes, mark as deleted", "Suppressed": "Yes, marketing is stopped", "No data held": "Yes, no data held",
                   "Refused": "Yes, they refused", "Action needed": "Yes, show me what to do"}.get(target, "Yes, keep waiting")
         asks = "<p><strong>This reply mentions providing details.</strong> Shutline hasn’t sent any. Check what’s needed before you share anything.</p>" if suggestion["asks_details"] else ""
-        return f'''<section class="card focus"><div><p class="small">Suggested outcome</p><h2>{e(label)}</h2></div>
+        return f'''<section class="card focus"><div><p class="small">Suggested outcome</p><h2>{e(label)}</h2></div>{found}
 <blockquote class="message">“{e(suggestion["quote"])}”</blockquote>{asks}<p class="small">Simple rules on this device matched this sentence. Read the full email in your inbox if you’re unsure.</p>
 {form(button(accept, "triage_accept", latest["id"]))}{form(button("No, that’s not right", "triage_dismiss", latest["id"], ""))}</section>'''
     if status == "Awaiting email confirmation":

@@ -541,11 +541,12 @@ def load_cases(db):
     sent = {row[0] for row in db.execute(
         "SELECT DISTINCT case_id FROM events WHERE kind IN ('sent', 'sent_checked', 'form_sent')")}
     replies = {}
-    for reply_id, case_id, state, suggestion in db.execute(
-        "SELECT rowid, case_id, triage_state, suggestion FROM replies ORDER BY rowid DESC"
+    for reply_id, case_id, state, suggestion, *found in db.execute(
+        "SELECT rowid, case_id, triage_state, suggestion, sender, subject, received FROM replies ORDER BY rowid DESC"
     ):
         replies.setdefault(case_id, []).append(
-            {"id": reply_id, "state": state, "suggestion": json.loads(suggestion) if suggestion else None})
+            {"id": reply_id, "state": state, "suggestion": json.loads(suggestion) if suggestion else None,
+             **dict(zip(("sender", "subject", "received"), found))})
     reminders = {row[0]: dict(zip(("state", "sender", "recipient", "subject", "body", "approved_at"), row[1:])) for row in db.execute(
         "SELECT case_id, state, sender, recipient, subject, body, approved_at FROM reminders")}
     additions = {}

@@ -408,7 +408,10 @@ class Upgrade(V080):
         store.initialise()
         self.assertGreater(len(self.before), 7)
         for table, rows in self.before.items():
-            self.assertEqual(self.sql(f"SELECT * FROM {table}"), rows, table)
+            after = self.sql(f"SELECT * FROM {table}")
+            self.assertEqual([new[:len(old)] for new, old in zip(after, rows, strict=True)], rows, table)
+            for new, old in zip(after, rows):  # Columns added later start empty.
+                self.assertEqual(set(new[len(old):]) - {None}, set(), table)
 
     def test_history_has_no_invented_dates(self):
         self.assertEqual(self.sql("SELECT COUNT(*) FROM events WHERE at IS NOT NULL"), [(0,)])
@@ -1016,6 +1019,35 @@ class LateReplies(FirstRun):
             self.assertIn("Check your details", self.add_extra(**bad))
             with store.connect() as db:
                 self.assertEqual(store.read_profile(db), profile)
+
+    def reply_from(self, sender, n="5"):
+        ref = self.sql("SELECT message_id FROM deliveries")[0][0].strip("<>")
+        FakeMailbox.messages[n] = message(int(n), "Noted.", ref=ref)
+        kept = [line for line in FakeMailbox.messages[n]["headers"].splitlines() if line and not line.startswith(("From:", "Date:"))]
+        FakeMailbox.messages[n]["headers"] = "\r\n".join([*kept, *sender]) + "\r\n\r\n"
+        self.request(do="check_replies")
+        return self.request("broker?id=cognism-uk")
+
+    def test_the_matched_email_is_described(self):
+        self.start(3, "cognism-uk")
+        page = self.reply_from(['From: "Privacy <b>Desk</b>" <help@tickets.example>', "Date: Thu, 24 Dec 2026 10:00:00 +0000"])
+        self.assertIn("help@tickets.example", page)
+        self.assertNotIn("<b>Desk</b>", page)
+        self.assertNotIn("delivery failure", page)
+        self.assertEqual(self.sql("SELECT received FROM replies"), [("2026-12-24T10:00:00+00:00",)])
+        # A reply found by an older version gets its sender at the next check, without a second event.
+        self.sql("UPDATE replies SET sender = NULL, received = NULL")
+        self.assertIn("hasn’t recorded who sent this", self.request("broker?id=cognism-uk"))
+        self.request(do="check_replies")
+        self.assertIn("help@tickets.example", self.request("broker?id=cognism-uk"))
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM events WHERE kind = 'reply'"), [(1,)])
+
+    def test_delivery_failures_and_broken_headers(self):
+        self.start(3, "cognism-uk")
+        self.assertIn("This may be a delivery failure", self.reply_from(["From: Mail Delivery Subsystem <mailer-daemon@mail.example>", "Date: nonsense"]))
+        self.assertIn("Record", self.request())
+        self.reply_from(["From: \"<@[", "Date: Mon, 99 Foo 0000 99:99:99 +9999"], "6")
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM replies"), [(2,)])
 
     def test_an_acknowledgement_does_not_restart_the_wait(self):
         case_id = self.start(30, "cognism-uk")["cognism-uk"]
