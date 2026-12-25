@@ -217,6 +217,18 @@ def set_automatic(automatic):
         mail.set_triage(True)
 
 
+def switch_to_email(db):
+    """A broker that used to need a form now accepts email. Only an untouched form task changes, and it still needs approval."""
+    for case_id, broker_id in db.execute(
+        """SELECT id, broker_id FROM cases c WHERE status = 'Action needed' AND email = '' AND broker_id IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.case_id = c.id)
+           AND NOT EXISTS (SELECT 1 FROM events e WHERE e.case_id = c.id AND e.kind != 'form_added')"""
+    ).fetchall():
+        if directory.BROKERS.get(broker_id, {}).get("email"):
+            db.execute("UPDATE cases SET status = 'Draft', request_url = NULL WHERE id = ?", (case_id,))
+            store.log(db, "email_instead", case_id)
+
+
 def run_automatic(db):
     """Do everything the user agreed to: record outcomes, then queue what is ready. Sending still follows every other rule."""
     if not is_automatic(db):
@@ -290,6 +302,7 @@ def undo_reply(reply_id):
 def drain_one():
     """Send at most one approved email. Pausing and changes are checked in the same transaction as the claim."""
     with store.connect(write=True) as db:
+        switch_to_email(db)
         run_automatic(db)
         options = store.smtp_options(db)
         problem = store.get_state(db, "mail_problem") or {}

@@ -319,11 +319,13 @@
       "*"
     ],
     "listing_type": "Professional contact data",
-    "relevance": "Lusha shares business contact details with its customers.",
+    "relevance": "Lusha shares business contact details with its customers. Lusha may email you a link to confirm your address.",
     "guidance": "Fill in the removal request on Lusha’s privacy page.",
     "route": "https://www.lusha.com/privacy-center/request-removal/",
     "source": "https://www.lusha.com/legal/privacy-notice/",
-    "checked": "2026-12-25"
+    "checked": "2026-12-25",
+    "email": "privacy@lusha.com",
+    "email_template": "Hello,\n\nPlease check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
   },
   {
     "id": "rocketreach",
@@ -336,7 +338,9 @@
     "guidance": "Fill in the opt-out form on RocketReach’s site.",
     "route": "https://rocketreach.co/remove-profile/",
     "source": "https://rocketreach.co/privacy",
-    "checked": "2026-12-25"
+    "checked": "2026-12-25",
+    "email": "privacy@rocketreach.co",
+    "email_template": "Hello,\n\nPlease check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
   },
   {
     "id": "spokeo-us",

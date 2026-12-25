@@ -33,6 +33,8 @@ With **Do it all for me** on, which is the default during setup, you only step i
 - **Never sends twice.** If your provider stops responding halfway through, Shutline asks you to check your Sent folder. It does not try again.
 - **Waits when it should.** **Pause** holds every unsent email. If your provider rejects the password, emails wait until you reconnect.
 
+Where a broker accepts requests by email, Shutline emails it. For the others, the form task has the official link and **Copy** buttons for your details. Shutline doesn't fill in forms, because many have a check that you're human.
+
 **Needs you** lists the rest: forms, ID checks, confirmation links, replies it can't understand and brokers that still haven't answered two weeks after a reminder.
 
 If you'd rather decide each step, choose **Ask me first** under **Settings → Automation**. Shutline then shows every message for approval and only suggests outcomes. If your details, the wording, the recipient or your sending address changes, it asks again.

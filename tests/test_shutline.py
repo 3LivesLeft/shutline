@@ -1233,6 +1233,33 @@ class Automatic(LateReplies):
         self.assertEqual(self.send.call_count, 2)
         self.assertIn("Name: Sam Changed", self.send.call_args.args[3])
 
+    def test_a_form_becomes_an_email_only_if_untouched(self):
+        self.begin(0, "cognism-uk", forms=["192-uk"])
+        page = self.request("broker?id=192-uk")
+        self.assertIn('data-copy="Sam Test"', page)
+        self.assertIn('data-copy="sam@example.org"', page)
+        accepts = {**directory.BROKERS["192-uk"], "email": "privacy@192.example", "email_template": directory.BROKERS["cognism-uk"]["email_template"]}
+        case_id = self.sql("SELECT id FROM cases WHERE broker_id = '192-uk'")[0][0]
+        self.request(case=case_id, step="form_sent")
+        self.request(case=case_id, outcome="action_needed")
+        with mock.patch.dict(directory.BROKERS, {"192-uk": accepts}):
+            automation.drain_one()
+            self.assertEqual((self.send.call_count, self.status("192-uk")), (1, "Action needed"))
+            self.sql("DELETE FROM events WHERE case_id = ? AND kind != 'form_added'", case_id)
+            automation.drain_one()
+            automation.drain_one()
+            self.assertEqual((self.send.call_count, self.send.call_args.args[1]), (2, "privacy@192.example"))
+            self.assertEqual(self.sql("SELECT id, status FROM cases WHERE broker_id = '192-uk'"), [(case_id, "Sent")])
+
+    def test_a_form_that_becomes_an_email_needs_approval_when_asking_first(self):
+        self.finish_setup("cognism-uk", forms=["192-uk"])
+        accepts = {**directory.BROKERS["192-uk"], "email": "privacy@192.example", "email_template": directory.BROKERS["cognism-uk"]["email_template"]}
+        with mock.patch.dict(directory.BROKERS, {"192-uk": accepts}):
+            automation.drain_one()
+            automation.drain_one()
+            self.assertEqual(self.send.call_count, 1)
+            self.assertIn("Approve 1 message", self.request())
+
     def test_unticked_setup_asks_first(self):
         self.request("setup", do="save_details", **self.DETAILS)
         self.request("setup", do="connect", provider="gmail", provider_email="sam@example.org", provider_password="abcd efgh ijkl mnop")

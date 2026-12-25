@@ -509,6 +509,7 @@ EVENTS = {
     "reminder_rejected": ("x", "Your reminder to {0} wasn’t accepted", "Your email provider couldn’t deliver the reminder"),
     "reminder_held": ("you", "Your reminder to {0} was stopped because something changed", "The reminder was stopped because something changed"),
     "reminder_cancelled": ("x", "You stopped the reminder to {0}", "You stopped the reminder"),
+    "email_instead": ("mail", "{0} accepts email, so there’s no form to fill in", "They accept email, so there’s no form to fill in"),
     "auto_queued": ("ok", "Shutline prepared your request to {0}", "Shutline prepared your request"),
     "reminder_queued": ("clock", "No answer from {0} yet, so a reminder is going out", "No answer yet, so a reminder is going out"),
     "addition_queued": ("ok", "Your new details are going to {0}", "Your new details are going out"),
@@ -662,6 +663,18 @@ def reply_details(reply):
     return '<dl class="envelope">' + "".join(f"<div><dt>{key}</dt><dd>{e(value)}</dd></div>" for key, value in rows) + "</dl>" + bounced
 
 
+def copy_card(case, profile):
+    """The user's own details next to a form, so that they only need to paste."""
+    if case["status"] != "Action needed" or not profile:
+        return ""
+    first, last = profile["first_name"], profile["last_name"]
+    details = [("First name", first), ("Last name", last), ("Full name", f"{first} {last}"), ("Email", profile["email"]),
+               ("Country", directory.country(profile["region"])), *(line.split(": ", 1) for line in directory.extra_lines(profile))]
+    items = "".join(f'''<li><span class="grow"><small>{e(label)}</small><strong>{e(value)}</strong></span>
+<button type="button" class="small-button" data-copy="{e(value)}" hidden><span data-label>Copy</span><span class="hidden"> {e(label.lower())}: {e(value)}</span></button></li>''' for label, value in details)
+    return f'''<section class="card"><h2>Your details to paste</h2><p class="small">Share only what the form asks for.</p><ul class="rows copy">{items}</ul></section>'''
+
+
 def applied_card(case):
     """An outcome that Shutline recorded by itself, with its reason."""
     reply = case["applied"]
@@ -797,7 +810,7 @@ def broker_page(broker, case, events, approval, pending, profile, options, autom
 <p>{tag(state, case["status"] if case else "")} {e(broker["listing_type"]) if broker else "Added by you"}</p></div>'''
     main, side = "", ""
     if case:
-        main += ("" if automatic and case["status"] == "Sent" and case["addition"] else follow_up_card(case)) + task_card(case) + applied_card(case)
+        main += ("" if automatic and case["status"] == "Sent" and case["addition"] else follow_up_card(case)) + task_card(case) + copy_card(case, profile) + applied_card(case)
         if not case["email"] and case["group"] not in ("completed", "refused", "closed") and directory.extra_lines(profile):
             main += '<section class="card"><h2>Your other details</h2><p>You’ve added other emails, phone numbers, names or addresses. This form may need a separate request for each one.</p></section>'
         side += timeline(case, events)
