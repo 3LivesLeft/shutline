@@ -1,0 +1,6 @@
+// Cloudflare settings for the website. Only site/ is published.
+{
+  "name": "shutline",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./site", "not_found_handling": "404-page" }
+}
