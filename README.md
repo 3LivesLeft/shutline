@@ -44,6 +44,7 @@ Being in the directory doesn't mean a broker holds your data.
 ### How replies are read
 
 - The mailbox is opened read-only. Only replies matched to Shutline's own open requests are read. Attachments are not.
+- A reply normally refers to the email it answers. Some help desks leave that out. Shutline then matches it only if it comes from the broker's own domain, has the request's subject, arrived after the request and fits just one open request.
 - Fixed rules run on your device. There is no AI model, and no reply leaves the device.
 - The message text is not stored. Shutline keeps the sender, subject, date and, for an outcome it recorded, one short quote.
 - If the wording is unclear, Shutline asks you what the reply said.

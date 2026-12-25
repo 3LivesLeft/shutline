@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
+from email.utils import format_datetime
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -315,7 +316,7 @@ class AppTest(unittest.TestCase):
         self.assertNotIn(b"unrelated", stored)
         count = len(FakeMailbox.commands)
         mail.sync_replies()
-        self.assertEqual(len(FakeMailbox.commands), count + 2)  # Search and headers only.
+        self.assertEqual(len(FakeMailbox.commands), count + 3)  # Two searches and headers only.
 
     def test_uid_after_the_literal(self):
         FakeMailbox.uid_last = True
@@ -1196,6 +1197,37 @@ class Automatic(LateReplies):
             mail.read_unclear_again()
         self.check()
         self.assertEqual(self.status("cognism-uk"), "Sent")
+
+    def unthreaded(self, n, text, sender="removals@cognism.com", subject="Re: Personal data removal request", date=None, extra=""):
+        date = date or format_datetime(datetime.now(timezone.utc) + timedelta(minutes=5))
+        FakeMailbox.messages[str(n)] = {**message(n, text), "headers":
+            f"Message-ID: <m{n}@x>\r\nSubject: {subject}\r\nFrom: Help <{sender}>\r\nDate: {date}\r\n{extra}\r\n"}
+
+    def test_a_help_desk_reply_without_a_reference(self):
+        self.begin()
+        self.unthreaded(5, "Based on the specific identifiers provided, we do not process or hold any matching personal data or profiles in our systems.")
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "No data held")
+        self.assertIn(("search", None, "SUBJECT", '"Personal data removal request"'), FakeMailbox.commands)
+
+    def test_unthreaded_mail_that_does_not_clearly_match(self):
+        self.begin()
+        done = "We have deleted your data."
+        for n, options in enumerate((
+            {"sender": "help@cognism.com.evil.example"}, {"sender": "help@notcognism.com"}, {"subject": "Your weekly news"},
+            {"date": "Thu, 01 Jan 2015 10:00:00 +0000"}, {"date": "unknown"},
+            {"extra": "Authentication-Results: mx.example; dmarc=fail header.from=cognism.com\r\n"},
+        ), 5):
+            with self.subTest(options):
+                self.unthreaded(n, done, **options)
+                self.check()
+                self.assertEqual((self.status("cognism-uk"), self.sql("SELECT COUNT(*) FROM replies")), ("Sent", [(0,)]))
+        # Two open requests at the same domain: do not guess.
+        self.sql("INSERT INTO cases (id, company, email, status, broker_id) VALUES (99, 'Twin', 'x@cognism.com', 'Sent', 'cognism-uk')")
+        self.sql("INSERT INTO deliveries VALUES (99, 'accepted', '<twin@x>')")
+        self.unthreaded(20, done)
+        self.check()
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM replies"), [(0,)])
 
     def test_replies_found_together_are_taken_in_order(self):
         self.begin()

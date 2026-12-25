@@ -12,8 +12,9 @@ from datetime import timezone
 from email.message import EmailMessage
 from email.parser import BytesHeaderParser
 from email.policy import default
-from email.utils import parsedate_to_datetime
+from email.utils import parseaddr, parsedate_to_datetime
 
+import directory
 import store
 import triage
 from store import address
@@ -55,7 +56,7 @@ MAIL_PROVIDERS = {
     },
 }
 REPLY_LOCK = threading.Lock()
-REPLY_HEADERS = "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID IN-REPLY-TO REFERENCES SUBJECT FROM DATE)])"
+REPLY_HEADERS = "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID IN-REPLY-TO REFERENCES SUBJECT FROM DATE AUTHENTICATION-RESULTS)])"
 OPEN_STATUSES = ("Sent", "Action needed", "Awaiting email confirmation", "Confirmation link failed", "No reply")
 
 
@@ -309,12 +310,53 @@ def _received(header):
         return None
 
 
-def _find_replies(mailbox, known):
-    """Match the latest message headers to requests. Returns replies and their mailbox IDs."""
-    status, ids = mailbox.uid("search", None, "ALL")
+def _reply_senders(db):
+    """Who may answer each open request, for help desks that reply without the reference to the original email."""
+    rows = db.execute(
+        f"""SELECT c.id, COALESCE(a.recipient, c.email), c.broker_id,
+                   (SELECT MIN(at) FROM events e WHERE e.case_id = c.id AND e.kind = 'sent')
+            FROM cases c JOIN deliveries d ON d.case_id = c.id AND d.state = 'accepted' LEFT JOIN approvals a ON a.case_id = c.id
+            WHERE c.is_test = 0 AND c.status IN ({','.join('?' * len(OPEN_STATUSES))})""", OPEN_STATUSES
+    ).fetchall()
+    # A whole domain counts only for brokers in the directory. Others could use a shared one, such as gmail.com.
+    return [(case_id, recipient.lower() if broker not in directory.BROKERS else "@" + recipient.lower().rpartition("@")[2], sent)
+            for case_id, recipient, broker, sent in rows if "@" in recipient]
+
+
+def _match_sender(header, senders):
+    """The one open request this message can belong to, or None if there is any doubt."""
+    sender = parseaddr(_header(header, "From"))[1].lower()
+    if "@" not in sender or directory.SUBJECT.lower() not in _header(header, "Subject").lower():
+        return None
+    if re.search(r"\bdmarc=fail", _header(header, "Authentication-Results"), re.I):
+        return None  # The mail provider says the sender's address is forged.
+    matches = [
+        (case_id, sent) for case_id, allowed, sent in senders
+        if sender == allowed or allowed[0] == "@" and (sender.endswith(allowed) or sender.endswith("." + allowed[1:]))
+    ]
+    if len(matches) != 1:
+        return None
+    (case_id, sent), received = matches[0], _received(header)
+    return None if sent and (not received or received < sent) else case_id
+
+
+def _search(mailbox, *criteria):
+    status, ids = mailbox.uid("search", None, *criteria)
     if status != "OK":
         raise imaplib.IMAP4.error("Could not search the configured folder.")
-    recent = ids[0].split()[-100:] if ids and ids[0] else []
+    return ids[0].split()[-100:] if ids and ids[0] else []
+
+
+def _find_replies(mailbox, known, senders=()):
+    """Match message headers to requests. Returns replies and their mailbox IDs."""
+    recent = set(_search(mailbox, "ALL"))
+    try:  # In a busy inbox, replies are soon no longer among the latest messages.
+        recent.update(_search(mailbox, "SUBJECT", f'"{directory.SUBJECT}"'))
+    except imaplib.IMAP4.abort:
+        raise
+    except imaplib.IMAP4.error:
+        pass
+    recent = sorted(recent, key=int)
     if not recent:
         return [], {}
     status, rows = mailbox.uid("fetch", b",".join(recent).decode("ascii"), REPLY_HEADERS)
@@ -330,6 +372,8 @@ def _find_replies(mailbox, known):
         candidates = re.findall(r"<[^<>\s]+>", str(header.get("In-Reply-To", "")))
         candidates.extend(reversed(re.findall(r"<[^<>\s]+>", str(header.get("References", "")))))
         case_id = next((known[ref] for ref in candidates if ref in known), None)
+        if case_id is None:
+            case_id = _match_sender(header, senders)
         if case_id is None:
             continue
         key = str(header.get("Message-ID") or hashlib.sha256(raw).hexdigest())
@@ -352,6 +396,7 @@ def sync_replies(check_connection=False):
                    UNION SELECT message_id, case_id FROM reminders WHERE message_id IS NOT NULL AND state IN ('accepted', 'review')
                    UNION SELECT message_id, case_id FROM additions WHERE message_id IS NOT NULL AND state IN ('accepted', 'review')"""
             ))
+            senders = _reply_senders(db)
             use_triage = store.triage_enabled(db)
             sent = {}
             for case_id, body in db.execute("""SELECT case_id, body FROM approvals UNION ALL SELECT case_id, body FROM reminders
@@ -367,7 +412,7 @@ def sync_replies(check_connection=False):
         with open_mailbox(settings) as mailbox:
             if not known:
                 return 0
-            found, uids = _find_replies(mailbox, known)
+            found, uids = _find_replies(mailbox, known, senders)
             if use_triage:
                 suggestions = suggest_outcomes(mailbox, [
                     (*reply, uid) for reply, uid in uids.items() if reply not in settled and reply[0] in still_open
