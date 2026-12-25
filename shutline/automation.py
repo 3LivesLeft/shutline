@@ -2,6 +2,7 @@
 
 import hmac
 import json
+import re
 import secrets
 import sqlite3
 import threading
@@ -21,6 +22,10 @@ REPLY_DAYS, EXTRA_DAYS = 30, 14  # How long to wait for a first reply, and after
 FRESH = timedelta(days=2)  # Shutline only says that nobody replied if it has looked this recently.
 # Events that start the wait for an answer. An acknowledgement does not start it again.
 WAIT_EVENTS = ("sent", "sent_checked", "form_sent", "confirmed", "you_replied", "addition_sent")
+# Notices from a mail server about an email that did not arrive.
+BOUNCE = re.compile(r"mailer-daemon|postmaster@|mail delivery (?:sub)?system", re.I)
+FAILED = re.compile(r"fail|undeliver|returned|not (?:be )?delivered|rejected", re.I)
+DELAYED = re.compile(r"delay|warning", re.I)
 ADD_TO = ("Sent", "No reply", *DONE)  # Requests that can take more details.
 # Reply outcomes and the status each one suggests. An acknowledgement leaves the status alone.
 OUTCOMES = {
@@ -72,6 +77,23 @@ def to_approve(db):
     return [b for b in directory.for_region(region) if b["id"] not in skipped | used]
 
 
+def _queue(db, broker, sender, recipient, subject, body, event):
+    draft = db.execute("SELECT id FROM cases WHERE broker_id = ? AND status = 'Draft' ORDER BY id LIMIT 1", (broker["id"],)).fetchone()
+    case_id = draft[0] if draft else db.execute(
+        "INSERT INTO cases (company, email, broker_id) VALUES (?, ?, ?)", (broker["name"], recipient, broker["id"])).lastrowid
+    db.execute("UPDATE cases SET status = 'Queued', email = ? WHERE id = ?", (recipient, case_id))
+    db.execute("INSERT INTO send_queue VALUES (?, ?, ?, ?)", (case_id, sender, recipient, body))
+    db.execute("INSERT OR REPLACE INTO approvals VALUES (?, ?, ?, ?, ?, ?)", (case_id, sender, recipient, subject, body, store.now()))
+    store.log(db, event, case_id)
+
+
+def _add_form(db, broker):
+    case_id = db.execute(
+        "INSERT INTO cases (company, email, status, request_url, broker_id) VALUES (?, '', 'Action needed', ?, ?)",
+        (broker["name"], broker["route"], broker["id"])).lastrowid
+    store.log(db, "form_added", case_id)
+
+
 def approve(approvals, forms, shown):
     """Save the approved messages, queue them and add form tasks. Anything shown but unticked is left out."""
     with store.connect(write=True) as db:
@@ -87,28 +109,14 @@ def approve(approvals, forms, shown):
             sender, recipient, subject, body, expected = snapshot(broker, profile, options)
             if not secrets.compare_digest(signature.encode(), expected.encode()):
                 raise Stale
-            draft = db.execute("SELECT id FROM cases WHERE broker_id = ? AND status = 'Draft' ORDER BY id LIMIT 1", (broker_id,)).fetchone()
-            case_id = draft[0] if draft else db.execute(
-                "INSERT INTO cases (company, email, broker_id) VALUES (?, ?, ?)", (broker["name"], recipient, broker_id)
-            ).lastrowid
-            db.execute("UPDATE cases SET status = 'Queued', email = ? WHERE id = ?", (recipient, case_id))
-            db.execute("INSERT INTO send_queue VALUES (?, ?, ?, ?)", (case_id, sender, recipient, body))
-            db.execute(
-                "INSERT OR REPLACE INTO approvals VALUES (?, ?, ?, ?, ?, ?)",
-                (case_id, sender, recipient, subject, body, store.now()),
-            )
-            store.log(db, "approved", case_id)
+            _queue(db, broker, sender, recipient, subject, body, "approved")
             queued += 1
         for broker_id in dict.fromkeys(forms):
             broker = directory.BROKERS[broker_id]
             chosen.add(broker_id)
             if broker_id not in open_brokers or broker.get("email"):
                 continue
-            case_id = db.execute(
-                "INSERT INTO cases (company, email, status, request_url, broker_id) VALUES (?, '', 'Action needed', ?, ?)",
-                (broker["name"], broker["route"], broker_id),
-            ).lastrowid
-            store.log(db, "form_added", case_id)
+            _add_form(db, broker)
         for broker_id in set(shown) & set(open_brokers) - chosen:
             db.execute("INSERT OR IGNORE INTO skipped_brokers VALUES (?)", (broker_id,))
         return queued
@@ -192,11 +200,97 @@ def set_paused(paused):
             store.log(db, "paused" if paused else "resumed")
 
 
+# Working without being asked
+
+def is_automatic(db):
+    """True once the user has agreed that Shutline handles everything it can."""
+    return bool(store.get_state(db, "automatic"))
+
+
+def set_automatic(automatic):
+    """Save the choice. It also controls whether replies are read, because outcomes come from them."""
+    with store.connect(write=True) as db:
+        if is_automatic(db) != automatic:
+            store.log(db, "automatic_on" if automatic else "automatic_off")
+        store.set_state(db, "automatic", automatic)
+    if automatic:
+        mail.set_triage(True)
+
+
+def run_automatic(db):
+    """Do everything the user agreed to: record outcomes, then queue what is ready. Sending still follows every other rule."""
+    if not is_automatic(db):
+        return
+    for reply_id, in db.execute("SELECT rowid FROM replies WHERE triage_state IN ('pending', 'unclear') ORDER BY rowid").fetchall():
+        _apply_reply(db, reply_id)
+    profile, options = store.read_profile(db), store.smtp_options(db)
+    if not profile or not store.can_send(options):
+        return
+    for broker in to_approve(db):
+        if broker.get("email"):
+            _queue(db, broker, *snapshot(broker, profile, options)[:4], "auto_queued")
+        else:
+            _add_form(db, broker)
+    for case in load_cases(db):
+        if case["late"] == "remind":
+            db.execute("INSERT INTO reminders VALUES (?, 'queued', ?, ?, ?, ?, ?, NULL)", (case["id"], *case["proposal"], store.now()))
+            store.log(db, "reminder_queued", case["id"])
+        elif case["addition"] and case["status"] == "Sent":  # Finished requests are left alone.
+            _queue_addition(db, case["id"], "queued", case["addition"])
+            store.log(db, "addition_queued", case["id"])
+
+
+def _apply_reply(db, reply_id):
+    """Record what a reply means. The sentence and the earlier status are kept, so that the user can undo it."""
+    case_id, state, suggestion, sender, subject, status = db.execute(
+        """SELECT r.case_id, r.triage_state, r.suggestion, r.sender, r.subject, c.status FROM replies r JOIN cases c ON c.id = r.case_id
+           WHERE r.rowid = ?""", (reply_id,)).fetchone()
+    if status not in OPEN_STATUSES:
+        if state == "pending":
+            settle_suggestions(db, case_id, reply_id)
+        return
+    if BOUNCE.search(sender or ""):
+        # Not from the broker. A delay notice needs nothing, because the provider keeps trying.
+        if DELAYED.search(subject or ""):
+            settle_suggestions(db, case_id, reply_id)
+        elif FAILED.search(subject or ""):
+            db.execute("UPDATE deliveries SET state = 'rejected' WHERE case_id = ?", (case_id,))
+            store.set_status(db, case_id, "Action needed", "bounced")
+            settle_suggestions(db, case_id, reply_id)
+        elif state == "pending":
+            db.execute("UPDATE replies SET suggestion = NULL, triage_state = 'unclear' WHERE rowid = ?", (reply_id,))
+        return
+    if state != "pending":
+        return
+    target = OUTCOMES[json.loads(suggestion)["outcome"]][1]
+    settle_suggestions(db, case_id, reply_id)
+    if target:
+        db.execute("UPDATE replies SET triage_state = 'applied', suggestion = ?, previous = ? WHERE rowid = ?", (suggestion, status, reply_id))
+        if target != status:
+            store.set_status(db, case_id, target)
+    else:
+        _acknowledge(db, case_id, status)
+
+
+def undo_reply(reply_id):
+    """Put a request back as it was, and ask the user what the reply said."""
+    with store.connect(write=True) as db:
+        row = db.execute(
+            """SELECT r.case_id, r.suggestion, r.previous, c.status FROM replies r JOIN cases c ON c.id = r.case_id
+               WHERE r.rowid = ? AND r.triage_state = 'applied'""", (reply_id,)).fetchone()
+        if not row or OUTCOMES[json.loads(row[1])["outcome"]][1] != row[3]:
+            return None
+        db.execute("UPDATE replies SET triage_state = 'unclear', suggestion = NULL, previous = NULL WHERE rowid = ?", (reply_id,))
+        store.set_status(db, row[0], row[2], "undone")
+        return row[0]
+
+
 # Sending
 
 def drain_one():
     """Send at most one approved email. Pausing and changes are checked in the same transaction as the claim."""
     with store.connect(write=True) as db:
+        run_automatic(db)
         options = store.smtp_options(db)
         problem = store.get_state(db, "mail_problem") or {}
         if store.get_state(db, "paused") or not store.can_send(options) or problem.get("kind") in ("auth", "sender"):
@@ -350,6 +444,8 @@ def finish_task(case_id, step):
         elif step == "cancel_reminder":
             if db.execute("DELETE FROM reminders WHERE case_id = ? AND state = 'queued'", (case_id,)).rowcount:
                 store.log(db, "reminder_cancelled", case_id)
+                if is_automatic(db):  # Otherwise it would be queued again straight away.
+                    store.log(db, "waiting", case_id)
         elif step == "cancel_addition":
             if db.execute("UPDATE additions SET state = 'skipped' WHERE case_id = ? AND state = 'queued'", (case_id,)).rowcount:
                 store.log(db, "addition_cancelled", case_id)
@@ -360,12 +456,13 @@ def restore_broker(broker_id):
         raise ValueError
     with store.connect(write=True) as db:
         db.execute("DELETE FROM skipped_brokers WHERE broker_id = ?", (broker_id,))
+        return is_automatic(db)
 
 
 # Late replies
 
 def _unread(db, case_id):
-    return db.execute("SELECT 1 FROM replies WHERE case_id = ? AND triage_state IS NOT 'reviewed'", (case_id,)).fetchone()
+    return db.execute("SELECT 1 FROM replies WHERE case_id = ? AND (triage_state IS NULL OR triage_state NOT IN ('reviewed', 'applied'))", (case_id,)).fetchone()
 
 
 def _sent_on(db, case_id):
@@ -455,6 +552,11 @@ def addition(db, case_id):
     return address(options["smtp_sender"]), address(recipient), f"Re: {subject or directory.SUBJECT}", body
 
 
+def _queue_addition(db, case_id, state, message):
+    db.execute("INSERT INTO additions (case_id, state, sender, recipient, subject, body, approved_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+               (case_id, state, *message, store.now()))
+
+
 def add_details(approvals, shown):
     """Queue the approved follow-ups. Anyone shown but left out is not asked about the same details again."""
     with store.connect(write=True) as db:
@@ -472,9 +574,7 @@ def add_details(approvals, shown):
                 raise Stale
         for case_id in chosen | {int(value) for value in shown} & set(ready):
             if case_id in ready:
-                db.execute(
-                    "INSERT INTO additions (case_id, state, sender, recipient, subject, body, approved_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (case_id, "queued" if case_id in chosen else "skipped", *ready[case_id], store.now()))
+                _queue_addition(db, case_id, "queued" if case_id in chosen else "skipped", ready[case_id])
                 if case_id in chosen:
                     store.log(db, "addition_approved", case_id)
         return len(chosen)
@@ -559,14 +659,18 @@ def load_cases(db):
     checked = store.get_state(db, "reply_checked")
     looked = bool(store.mailbox_settings(db) and checked and datetime.now(timezone.utc) - datetime.fromisoformat(checked) < FRESH)
     today = datetime.now().astimezone().date()
+    # Replies that Shutline understood are recorded at the next run, so they are not shown as tasks.
+    settled = ("reviewed", "applied", "pending") if is_automatic(db) else ("reviewed", "applied")
     cases = []
     for case_id, company, email, status, url, broker_id in db.execute(
         "SELECT id, company, email, status, request_url, broker_id FROM cases WHERE is_test = 0 AND status != 'Archived' ORDER BY id"
     ):
-        waiting = [r for r in replies.get(case_id, []) if r["state"] != "reviewed"] if status in OPEN_STATUSES else []
+        waiting = [r for r in replies.get(case_id, []) if r["state"] not in settled] if status in OPEN_STATUSES else []
+        applied = next((r for r in replies.get(case_id, []) if r["state"] == "applied"), None)
         case = {
             "id": case_id, "company": company, "email": email, "status": status, "url": url,
             "broker": directory.for_case(broker_id, url), "delivery": deliveries.get(case_id), "replies": waiting,
+            "applied": applied if applied and OUTCOMES[applied["suggestion"]["outcome"]][1] == status else None,
             "sent": deliveries.get(case_id) == "accepted" or case_id in sent,
             "reminder": reminders.get(case_id), "since": started.get(case_id), "late": None, "proposal": None,
             "additions": additions.get(case_id, []),
@@ -601,16 +705,19 @@ def overview(db):
         needs.append({"kind": "reconnect"})
     elif store.get_state(db, "reply_problem") == "auth":
         needs.append({"kind": "reconnect"})
-    pending = to_approve(db) if profile and store.can_send(options) else []
+    automatic = is_automatic(db)
+    if store.get_state(db, "automatic") is None and profile and store.can_send(options) and store.mailbox_settings(db):
+        needs.append({"kind": "automatic"})  # Asked once, after an update from a version that asked about every step.
+    pending = to_approve(db) if profile and store.can_send(options) and not automatic else []
     if pending:
         needs.append({"kind": "approve", "brokers": pending, "held": bool(db.execute(
             """SELECT 1 FROM cases c WHERE c.status = 'Draft' AND c.broker_id IS NOT NULL
                AND (SELECT kind FROM events e WHERE e.case_id = c.id ORDER BY e.id DESC LIMIT 1) = 'held' LIMIT 1""").fetchone())})
-    adding = [case for case in cases if case["addition"]]
+    adding = [case for case in cases if case["addition"] and not automatic]
     if adding:
         needs.append({"kind": "additions", "cases": adding})
     late = [case for case in cases if case["late"] == "remind"]
-    if late:
+    if late and not automatic:
         needs.append({"kind": "reminders", "cases": late})
     checks = [case for case in cases if case["late"] == "check"]
     waiting = [case for case in cases if case["group"] == "needs" and case not in late and (len(checks) < 3 or case not in checks)]
@@ -623,7 +730,7 @@ def overview(db):
     follow_ups = sum(bool(case["reminder"]) and case["reminder"]["state"] == "queued" and case["status"] == "Sent" for case in cases)
     follow_ups += sum(item["state"] == "queued" for case in cases for item in case["additions"])
     return {
-        "cases": cases, "groups": groups, "needs": needs, "total": len(cases),
+        "cases": cases, "groups": groups, "automatic": automatic, "needs": needs, "total": len(cases),
         "sent": sum(case["sent"] for case in cases), "progress": groups["progress"] + groups["waiting"],
         "waiting": groups["waiting"] + follow_ups, "completed": groups["completed"], "refused": groups["refused"], "closed": groups["closed"],
         "paused": bool(store.get_state(db, "paused")), "retrying": problem.get("kind") == "later",

@@ -1,7 +1,6 @@
 """HTML for every screen. Text from outside is always escaped, and links are relative for Home Assistant Ingress."""
 
 import html
-import re
 from datetime import date, datetime, timedelta
 from urllib.parse import quote, urlencode
 
@@ -38,7 +37,7 @@ MESSAGES = {
     "outcome": "Saved.", "connected": "Your email is connected.", "disconnected": "Your email is disconnected.",
     "cancelled": "That email won’t be sent.", "paused": "Sending is paused.", "resumed": "Sending is on again.",
     "mail_saved": "Mail settings saved.", "test_ok": "Both checks passed. Your email is working.",
-    "added": "Added.", "reminded": "Approved. Your reminders will be sent in the background.", "waiting": "OK. Shutline will check again in two weeks.",
+    "added": "Added.", "auto_on": "Done. Shutline takes it from here.", "restored": "Added back. Shutline will contact them shortly.", "undone": "Undone. Tell us what they said.", "reminded": "Approved. Your reminders will be sent in the background.", "waiting": "OK. Shutline will check again in two weeks.",
     "reminder_cancelled": "That reminder won’t be sent.", "added_details": "Approved. Your new details will be sent in the background.",
     "cancel_addition": "Those details won’t be sent to this broker.", "saved_more": "Your details are saved. Choose who should get the new ones.", "sent": "Sent.", "suggest_on": "Suggested outcomes are on.", "suggest_off": "Suggested outcomes are off.",
 }
@@ -136,7 +135,7 @@ def simple(name, text, url="./", label="Go to Home"):
 
 # Setup
 
-SETUP = ("details", "email", "replies", "review")
+SETUP = ("details", "email", "review")
 
 
 def setup_page(number, name, content, query):
@@ -174,7 +173,7 @@ def detail_fields(profile):
 <label>Country<select name="region" autocomplete="country" required aria-describedby="country-help"><option value="">Choose your country</option>{options}</select></label>
 <p class="help" id="country-help">This decides which brokers we show you.</p>
 <details class="more"{" open" if any(profile.get(key) for key in EXTRA_HELP) else ""}><summary>Other details (optional)</summary><div class="fields">
-<p class="small">Brokers may hold an old email address or name. Everything you add here goes in the messages you approve, so add only what you’re happy to share. Put each one on its own line.</p>
+<p class="small">Brokers may hold an old email address or name. Everything you add here goes in the messages to brokers, so add only what you’re happy to share. Put each one on its own line.</p>
 {extras}</div></details>'''
 
 
@@ -281,20 +280,28 @@ def setup_email(attempt, options, mailbox, profile, query):
     return setup_page(2, "Connect your email", view + back, query)
 
 
-def suggestion_choice(enabled):
-    return f'''<fieldset class="choices"><legend>Should Shutline suggest what a reply means?</legend>
-<label class="choice"><input type="radio" name="suggest" value="yes"{" checked" if enabled else ""}><span><strong>Yes, suggest an outcome</strong>
-<small>It reads replies to your requests on this device, then shows a suggestion and a short quote. You confirm every change.</small></span></label>
-<label class="choice"><input type="radio" name="suggest" value="no"{"" if enabled else " checked"}><span><strong>No, I’ll read replies myself</strong>
-<small>It tells you a reply arrived and never opens the text.</small></span></label></fieldset>'''
+DOES = ("Sends your requests, and contacts new brokers we add for your country", "Reads replies to those requests, on this device only",
+        "Records each outcome, and you can undo it", "Sends one reminder if there’s no answer after 30 days",
+        "Shares any details you add later with brokers that have an open request")
 
 
-def setup_replies(options, enabled, query):
-    rows = row("ok", "", "Sending email", f"Test sent to {e(options.get('smtp_sender', ''))}") + row(
-        "ok", "", "Checking for replies", "Read-only, every 15 minutes")
-    return setup_page(2, "Email connected", title("Your email is connected", "We sent a test to your own inbox and opened your mailbox. Both worked.")
-                      + f'<h2 class="hidden">Test results</h2><ul class="card rows">{rows}</ul>' + form(suggestion_choice(enabled) + button("Continue", "do", "suggestions"), "./setup", "fields")
-                      + '<a class="quiet" href="./setup?provider=">Use a different email account</a>', query)
+def mode_choice(automatic, suggest):
+    modes = (("auto", automatic, "Do it all for me", "Shutline sends, reads replies, records outcomes and follows up. You only see what it can’t do."),
+             ("yes", suggest and not automatic, "Ask me first", "It suggests what each reply means and asks before every step."),
+             ("no", not suggest and not automatic, "Don’t read my replies", "It tells you a reply arrived and never opens the text."))
+    return '<fieldset class="choices"><legend>How should Shutline work?</legend>' + "".join(
+        f'''<label class="choice"><input type="radio" name="suggest" value="{value}"{" checked" if chosen else ""}><span><strong>{label}</strong>
+<small>{text}</small></span></label>''' for value, chosen, label, text in modes) + "</fieldset>"
+
+
+def automatic_page(query):
+    """Shown once after an update, because the user had only agreed to approve each step."""
+    points = "".join(f"<li>{icon('ok')}<span>{text}</span></li>" for text in DOES)
+    return shell("Home", "Let Shutline do the rest", f'<a class="back" href="./">{icon("back", 18)}Home</a>' + title(
+        "Let Shutline do the rest?", "You won’t need to approve each step. You’ll only see what it can’t do, such as forms and ID checks.") + form(
+        f'''<section class="card"><h2>What it does by itself</h2><ul class="points">{points}</ul>
+<p class="small">Brokers you left out stay left out. You can pause or change this in Settings.</p></section>
+{button("Do it all for me", "suggest", "auto")}{button("Keep asking me", "suggest", "yes", "")}''', "./", "narrow stack"), query)
 
 
 def message_box(sender, recipient, subject, body):
@@ -342,10 +349,18 @@ def approval_form(brokers, profile, options, setup, tracked=0):
     sender = e(options.get("smtp_sender", ""))
     label = "Start removing my data" if setup else "Approve and send" if emails else "Add to my list"
     points = "".join(f"<li>{icon(symbol)}<span>{text}</span></li>" for symbol, text in (
-        *((("send", f"Emails go out from {sender}, one at a time"), ("mail", "Replies are matched and shown on Home")) if emails else ()),
+        *((("send", f"Emails go out from {sender}, one at a time"),) if emails else ()),
+        *((("mail", "Replies are matched and shown on Home"),) if emails and not setup else ()),
         ("pause", "You can pause at any time")))
-    side = f'''<aside class="card side"><h2>What happens next</h2><ul class="points">{points}</ul>{button(label, "do", "approve", busy="Saving your approval.")}
-<p class="small">You’re approving only the messages shown here. If your details, a message or an address changes, Shutline asks again.</p>
+    promise = "You’re approving only the messages shown here. If your details, a message or an address changes, Shutline asks again."
+    choice = ""
+    if setup:
+        does = "".join(f"<li>{icon('ok')}<span>{text}</span></li>" for text in DOES)
+        choice = f'''<label class="choice"><input type="checkbox" name="automatic" value="yes" checked><span><strong>Do it all for me</strong>
+<small>You only see what Shutline can’t do, such as forms and ID checks.</small></span></label><ul class="points">{does}</ul>'''
+        promise = "Untick “Do it all for me” and Shutline only suggests what replies mean, then asks before each step. You can change this in Settings."
+    side = f'''<aside class="card side"><h2>What happens next</h2>{choice}<ul class="points">{points}</ul>{button(label, "do", "approve", busy="Saving your approval.")}
+<p class="small">{promise}</p>
 <p class="small">These companies handle data about people. Being listed here doesn’t mean they hold yours.</p></aside>'''
     return form(f'<div class="split"><div class="column">{lists}</div>{side}</div>', "./setup" if setup else "./approve", "approval" + (" draft" if setup else ""))
 
@@ -403,6 +418,9 @@ def needs_list(view):
             symbol, label, url = "send", "Review", "./approve"
             heading = f"Approve {plural(emails, 'message')}" if emails else f"{plural(count, 'broker')} to review"
             text = "Something changed, so we need your OK again." if need["held"] else "Nothing is sent until you say so."
+        elif kind == "automatic":
+            symbol, label, url = "ok", "Take a look", "./automatic"
+            heading, text = "Let Shutline do the rest?", "It can now handle replies and reminders without asking you."
         elif kind == "additions":
             count, first = len(need["cases"]), e(need["cases"][0]["company"])
             symbol, label, url = "send", "Review", "./more"
@@ -491,6 +509,13 @@ EVENTS = {
     "reminder_rejected": ("x", "Your reminder to {0} wasn’t accepted", "Your email provider couldn’t deliver the reminder"),
     "reminder_held": ("you", "Your reminder to {0} was stopped because something changed", "The reminder was stopped because something changed"),
     "reminder_cancelled": ("x", "You stopped the reminder to {0}", "You stopped the reminder"),
+    "auto_queued": ("ok", "Shutline prepared your request to {0}", "Shutline prepared your request"),
+    "reminder_queued": ("clock", "No answer from {0} yet, so a reminder is going out", "No answer yet, so a reminder is going out"),
+    "addition_queued": ("ok", "Your new details are going to {0}", "Your new details are going out"),
+    "bounced": ("x", "Your email didn’t reach {0}", "Your email was returned as undeliverable"),
+    "undone": ("you", "You undid the outcome for {0}", "You undid the outcome"),
+    "automatic_on": ("ok", "You let Shutline do the rest", "You let Shutline do the rest"),
+    "automatic_off": ("you", "You asked Shutline to check with you first", "You asked Shutline to check with you first"),
     "addition_approved": ("ok", "You approved sending more details to {0}", "You approved sending more details"),
     "addition_sent": ("send", "Your new details were sent to {0}", "New details sent"),
     "addition_uncertain": ("you", "We couldn’t confirm your new details reached {0}", "We couldn’t confirm the new details were sent. Shutline won’t send them again"),
@@ -632,9 +657,19 @@ def reply_details(reply):
     rows = [("From", reply["sender"]), ("Subject", reply["subject"] or "No subject")]
     if reply["received"]:
         rows.append(("Sent", when(reply["received"])))
-    bounced = "<p><strong>This may be a delivery failure, not a reply.</strong> If the email says your message couldn’t be delivered, use their official page instead.</p>" if re.search(
-        r"mailer-daemon|postmaster@|mail delivery (?:sub)?system", reply["sender"], re.I) else ""
+    bounced = "<p><strong>This may be a delivery failure, not a reply.</strong> If the email says your message couldn’t be delivered, use their official page instead.</p>" if automation.BOUNCE.search(
+        reply["sender"]) else ""
     return '<dl class="envelope">' + "".join(f"<div><dt>{key}</dt><dd>{e(value)}</dd></div>" for key, value in rows) + "</dl>" + bounced
+
+
+def applied_card(case):
+    """An outcome that Shutline recorded by itself, with its reason."""
+    reply = case["applied"]
+    if not reply:
+        return ""
+    return f'''<section class="card"><h2>What Shutline understood</h2><p>{e(OUTCOMES[reply["suggestion"]["outcome"]][0])}.</p>
+<blockquote class="message">“{e(reply["suggestion"]["quote"])}”</blockquote>{reply_details(reply)}
+<p class="small">Simple rules on this device matched this sentence. If that’s wrong, undo it and tell us what they said.</p>{form(button("Undo", "undo", reply["id"], ""))}</section>'''
 
 
 def task_card(case):
@@ -755,21 +790,23 @@ def timeline(case, events):
     return f'<section class="card"><h2>What’s happened</h2><ol class="timeline">{items}{row(*last) if last else ""}</ol></section>'
 
 
-def broker_page(broker, case, events, approval, pending, profile, options, query):
+def broker_page(broker, case, events, approval, pending, profile, options, automatic, query):
     name = e(broker["name"] if broker else case["company"])
     state = case["group"] if case else "approve" if pending else "skipped"
     head = f'''<div class="title"><a class="back" href="./brokers">{icon("back", 18)}Brokers</a><h1>{name}</h1>
 <p>{tag(state, case["status"] if case else "")} {e(broker["listing_type"]) if broker else "Added by you"}</p></div>'''
     main, side = "", ""
     if case:
-        main += follow_up_card(case) + task_card(case)
+        main += ("" if automatic and case["status"] == "Sent" and case["addition"] else follow_up_card(case)) + task_card(case) + applied_card(case)
         if not case["email"] and case["group"] not in ("completed", "refused", "closed") and directory.extra_lines(profile):
             main += '<section class="card"><h2>Your other details</h2><p>You’ve added other emails, phone numbers, names or addresses. This form may need a separate request for each one.</p></section>'
         side += timeline(case, events)
+    elif automatic and pending:
+        main += '<section class="card focus"><h2>Getting ready</h2><p>Shutline will contact this broker shortly. Nothing needed from you.</p></section>'
     elif pending:
         main += f'<section class="card focus"><h2>{"Approve this message" if broker.get("email") else "Add this form"}</h2><p>Nothing is sent until you approve it.</p><a class="button primary" href="./approve">Review</a></section>'
     else:
-        main += f'<section class="card focus"><h2>You left this broker out</h2><p>Add it back to review the message. Nothing is sent until you approve it.</p>{form(button("Add it back", "restore", broker["id"]))}</section>'
+        main += f'<section class="card focus"><h2>You left this broker out</h2><p>{"If you add it back, Shutline contacts it for you." if automatic else "Add it back to review the message. Nothing is sent until you approve it."}</p>{form(button("Add it back", "restore", broker["id"]))}</section>'
     if approval:
         sender, recipient, subject, body = approval
         waiting = case and case["status"] == "Queued"
@@ -803,10 +840,11 @@ def settings_page(profile, options, mailbox, view, suggest, checked, skipped, qu
 <a class="button" href="./email">Change account</a></div>'''
     else:
         account = '<p>Shutline can’t send or check replies until you connect.</p><a class="button primary" href="./email">Connect your email</a>'
-    toggle = form(suggestion_choice(suggest) + button("Save", "do", "suggestions", ""), "./settings", "fields") if mailbox else ""
+    toggle = form(mode_choice(view["automatic"], suggest) + button("Save", "do", "suggestions", ""), "./settings", "fields") if mailbox else ""
+    changes = "Shutline uses these from now on. Anything new under “Other details” is sent to brokers with an open request." if view["automatic"] else "If you change these, unsent messages stop and Shutline asks you to approve them again."
     left_out = f'<p class="small">{plural(skipped, "broker")} left out. <a href="./brokers">See the list</a></p>' if skipped else ""
     return shell("Settings", "Settings", title("Settings") + f'''<div class="settings"><section class="card" id="details"><h2>My details</h2>
-<p class="small">If you change these, unsent messages stop and Shutline asks you to approve them again.</p>{form(detail_fields(profile) + button("Save my details", "do", "save_details"), "./settings", "fields")}</section>
+<p class="small">{changes}</p>{form(detail_fields(profile) + button("Save my details", "do", "save_details"), "./settings", "fields")}</section>
 <section class="card" id="email"><h2>Email connection</h2>{account}</section>
 <section class="card" id="automation"><h2>Automation</h2>{sending_card(view, "./settings")}{toggle}{left_out}</section>
 <a class="card more-link" href="./advanced"><span class="grow"><strong>Advanced</strong><small>Mail servers, reply test and requests you add yourself</small></span>{icon("go")}</a></div>''', query)

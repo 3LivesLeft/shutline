@@ -280,7 +280,8 @@ def set_triage(enabled):
     with REPLY_LOCK, store.connect(write=True) as db:
         db.execute("INSERT OR REPLACE INTO triage_settings VALUES (1, ?)", (int(enabled),))
         if not enabled:
-            db.execute("UPDATE replies SET suggestion = NULL, triage_state = NULL WHERE triage_state != 'reviewed'")
+            db.execute("UPDATE replies SET suggestion = NULL, triage_state = NULL WHERE triage_state NOT IN ('reviewed', 'applied')")
+            db.execute("UPDATE replies SET suggestion = NULL, triage_state = 'reviewed' WHERE triage_state = 'applied'")
 
 
 def _header(header, name):
