@@ -3,6 +3,7 @@ version: "0.12.0"
 slug: shutline
 description: Ask data brokers to remove your personal data, then track their replies.
 url: https://github.com/3LivesLeft/shutline
+image: ghcr.io/3livesleft/shutline
 arch:
   - aarch64
   - amd64

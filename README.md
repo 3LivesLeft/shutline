@@ -7,6 +7,7 @@
 [![Supports amd64](https://img.shields.io/badge/amd64-yes-0b7363)](https://github.com/3LivesLeft/shutline/blob/main/shutline/config.yaml)
 
 [![GitHub stars](https://img.shields.io/github/stars/3LivesLeft/shutline?style=flat&logo=github)](https://github.com/3LivesLeft/shutline/stargazers)
+[![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2F3LivesLeft%2Fshutline%2Fbadges%2Fdownloads.json)](https://github.com/3LivesLeft/shutline/pkgs/container/shutline)
 [![Open issues](https://img.shields.io/github/issues/3LivesLeft/shutline)](https://github.com/3LivesLeft/shutline/issues)
 [![Last commit](https://img.shields.io/github/last-commit/3LivesLeft/shutline/main)](https://github.com/3LivesLeft/shutline/commits/main)
 [![MIT licence](https://img.shields.io/github/license/3LivesLeft/shutline?label=licence)](LICENSE)
@@ -26,7 +27,7 @@ You can also open **Settings → Apps → Install app → ⋮ → Repositories**
 
 ## Local development install
 
-Copy the inner `shutline` directory to your local Home Assistant apps directory (`/addons`). Refresh the app store, install Shutline from Local apps, start it, and open its web UI. The admin-only panel uses Supervisor Ingress. No host port is published.
+Copy the inner `shutline` directory to your local Home Assistant apps directory (`/addons`). Delete the `image` line from the copy's `config.yaml`, so that Home Assistant builds your code instead of downloading the published version. Refresh the app store, install Shutline from Local apps, start it, and open its web UI. The admin-only panel uses Supervisor Ingress. No host port is published.
 
 ## Set up
 
@@ -112,6 +113,12 @@ Install or reuse the [community Tailscale app](https://github.com/hassio-addons/
 ## Contributing
 
 Contributions are welcome, and many don't need code: suggest a broker, report a reply that Shutline misread, or improve the wording. [How to contribute](CONTRIBUTING.md).
+
+## Releases
+
+Home Assistant downloads a ready-made image from `ghcr.io/3livesleft/shutline`. To release a change, raise `version` in `shutline/config.yaml` and merge to `main`. The **Image** workflow then runs the tests and publishes that version for aarch64 and amd64. Changes to the app reach nobody until the version is raised. If the workflow fails, fix it promptly, because Home Assistant already offers the new version.
+
+The downloads badge is updated once a day from GitHub's own count. It counts image downloads, including updates and reinstalls, so it isn't a number of users.
 
 ## Run the tests
 
