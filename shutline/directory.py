@@ -48,8 +48,6 @@ def message(broker, profile):
 
 def shared_details(broker):
     """Name the personal details in a message, taken from the message itself."""
-    if not broker.get("email"):
-        return broker.get("form_fields", "See the official page.")
     names = {**FIELD_NAMES, "country": "country"}
     used = {names[field] for _, field, _, _ in Formatter().parse(broker["email_template"]) if field}
     words = [name for name in ("name", "email address", "country") if name in used]

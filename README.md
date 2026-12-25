@@ -45,7 +45,9 @@ Suggestions can be wrong, so read the reply if you're unsure. [How the rules and
 
 ## Countries
 
-You can choose any country, but Shutline shows only brokers whose official removal route has been checked. **The current directory covers the United Kingdom.** Elsewhere, add a company yourself under **Settings → Advanced → Requests you add yourself**.
+You can choose any country, but Shutline shows only brokers whose official removal route has been checked. Nine companies with worldwide routes appear for every country. There are extra routes for the United Kingdom, United States, Canada, Argentina, Belgium, Brazil, France, Germany, Italy, the Netherlands, Norway, Spain and Sweden. You can add any other company under **Settings → Advanced → Requests you add yourself**.
+
+A listed route is a way to ask. What a company must do depends on the law where you live.
 
 Brokers are listed in `shutline/brokers.json`. `regions` takes two-letter country codes, or `"*"` for a route that is open to everyone. Every entry needs its official `route`, a `source` page and the date it was `checked`.
 

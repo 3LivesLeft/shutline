@@ -353,6 +353,11 @@ class V080(unittest.TestCase):
             self.addCleanup(patch.stop)
         FakeMailbox.messages, FakeMailbox.commands = {}, []
         FakeMailbox.uid_last = FakeMailbox.break_on_text = False
+        # A fixed directory, so that adding a real broker does not change these tests.
+        listed = {key: {**directory.BROKERS[key], "regions": ["GB"]} for key in ("192-uk", "experian-marketing-uk", "cognism-uk", "databroker-uk")}
+        patch = mock.patch.dict(directory.BROKERS, listed, clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
         server.RETRY.clear()
         self.prepare()
 
@@ -705,6 +710,16 @@ class FirstRun(V080):
         self.assertEqual(error.exception.code, 403)
 
 
+    def test_several_forms_become_one_task(self):
+        form = directory.BROKERS["192-uk"]
+        extra = {f"form-{n}": {**form, "id": f"form-{n}", "name": f"Form {n}", "route": f"https://example.org/{n}"} for n in range(3)}
+        with mock.patch.dict(directory.BROKERS, extra):
+            self.finish_setup("cognism-uk", forms=["192-uk", *extra])
+            page = self.request()
+            self.assertIn("1 thing needs you", page)
+            self.assertIn("4 forms to fill in", page)
+
+
 class SendResults(unittest.TestCase):
     """Only errors after the message was handed over leave the delivery uncertain."""
 
@@ -744,6 +759,12 @@ class Charts(unittest.TestCase):
 
 
 class Directory(unittest.TestCase):
+    def test_every_country_has_brokers_without_duplicates(self):
+        for region in directory.COUNTRIES:
+            names = [broker["name"] for broker in directory.for_region(region)]
+            self.assertGreaterEqual(len(names), 9, region)
+            self.assertEqual(len(names), len(set(names)), region)
+
     def test_every_route_is_complete(self):
         for broker in directory.BROKERS.values():
             with self.subTest(broker["id"]):
@@ -754,8 +775,6 @@ class Directory(unittest.TestCase):
                 if broker.get("email"):
                     profile = {"first_name": "Sam", "last_name": "Test", "email": "sam@example.org", "region": "NZ"}
                     self.assertNotIn("{", directory.message(broker, profile)[2])
-                else:
-                    self.assertTrue(broker["form_fields"])
 
 
 if __name__ == "__main__":

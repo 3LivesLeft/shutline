@@ -373,7 +373,11 @@ def overview(db):
         needs.append({"kind": "approve", "brokers": pending, "held": bool(db.execute(
             """SELECT 1 FROM cases c WHERE c.status = 'Draft' AND c.broker_id IS NOT NULL
                AND (SELECT kind FROM events e WHERE e.case_id = c.id ORDER BY e.id DESC LIMIT 1) = 'held' LIMIT 1""").fetchone())})
-    needs += [{"kind": "case", "case": case} for case in cases if case["group"] == "needs"]
+    waiting = [case for case in cases if case["group"] == "needs"]
+    forms = [case for case in waiting if case["status"] == "Action needed" and not case["email"] and not case["replies"]]
+    needs += [{"kind": "case", "case": case} for case in waiting if len(forms) < 3 or case not in forms]
+    if len(forms) > 2:  # Keep the list short: one item that leads to the next form.
+        needs.append({"kind": "forms", "cases": forms})
     return {
         "cases": cases, "groups": groups, "needs": needs, "total": len(cases),
         "sent": sum(case["sent"] for case in cases), "progress": groups["progress"] + groups["waiting"],

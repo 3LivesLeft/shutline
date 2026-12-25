@@ -283,6 +283,12 @@ def message_box(sender, recipient, subject, body):
 <div><dt>Subject</dt><dd>{e(subject)}</dd></div></dl><p class="message">{e(body)}</p>'''
 
 
+def form_asks(broker, label):
+    if not broker.get("form_fields"):
+        return "We couldn’t check which details this form needs. Look before you fill it in."
+    return f"<strong>{label}</strong> {e(broker['form_fields'])}"
+
+
 def approval_form(brokers, profile, options, setup, tracked=0):
     """Every message exactly as it would be sent. Used by setup and by later approvals."""
     emails, forms = [], []
@@ -300,14 +306,16 @@ def approval_form(brokers, profile, options, setup, tracked=0):
         else:
             forms.append(f'''<li>{shown}<input type="checkbox" id="b-{key}" name="form" value="{key}" checked>
 <div class="grow"><h3><label for="b-{key}">{name}</label></h3><p class="small">{why}</p>
-<p class="small ink"><strong>Their form asks for:</strong> {e(directory.shared_details(broker))}</p>
-<p class="small">We’ll add this to “Needs you” with the official link. Nothing is sent for you.</p></div></li>''')
+<p class="small ink">{form_asks(broker, "Their form asks for:")}</p></div></li>''')
     place = e(directory.country(profile["region"]))
     lists = ""
     if emails:
         lists += f'<section><h2>{"We’ll email these" if len(emails) > 1 else "We’ll email"} <span data-count>{len(emails)}</span></h2><ul class="card rows ticks">{"".join(emails)}</ul></section>'
     if forms:
-        lists += f'<section><h2>{"For you to do" if len(forms) > 1 else "One for you to do"}</h2><ul class="card rows ticks">{"".join(forms)}</ul></section>'
+        many = len(forms) > 1
+        lists += f'''<section><h2>{"For you to do" if many else "One for you to do"}</h2>
+<p class="small">{"These brokers use forms" if many else "This broker uses a form"}. We’ll add {"them" if many else "it"} to “Needs you” with the official link. Nothing is sent for you.</p>
+<ul class="card rows ticks">{"".join(forms)}</ul></section>'''
     if not lists:
         done = "You’ve already contacted every broker we have for" if tracked else "We don’t have any checked brokers yet for"
         return f'''<section class="card"><h2>{done} {place}</h2><p>New ones arrive with app updates. When one fits your country, Shutline asks you before it sends anything.</p>
@@ -374,6 +382,10 @@ def needs_list(view):
             symbol, label, url = "send", "Review", "./approve"
             heading = f"Approve {plural(emails, 'message')}" if emails else f"{plural(count, 'broker')} to review"
             text = "Something changed, so we need your OK again." if need["held"] else "Nothing is sent until you say so."
+        elif kind == "forms":
+            following = need["cases"][0]
+            symbol, label, url = "form", "Open the next one", case_url(following)
+            heading, text = f"{len(need['cases'])} forms to fill in", f"Do them whenever you like. Next: {e(following['company'])}."
         else:
             symbol = "mail"
             heading, text, label, url = {
@@ -586,7 +598,7 @@ Look for “{directory.SUBJECT}” in your Sent folder.</p>{step("was_sent", "Ye
     if status == "Action needed":
         opening = link_out(route, "Open the official page", "button primary") if route else ""
         if not case["email"] or case["delivery"] == "rejected":
-            asks = f'<p><strong>It asks for:</strong> {e(broker["form_fields"])}</p>' if broker.get("form_fields") else ""
+            asks = f'<p>{form_asks(broker, "It asks for:")}</p>' if not broker.get("email") else ""
             why = "Your email couldn’t be delivered, so use their official page." if case["delivery"] == "rejected" else e(broker.get("guidance", "Fill in the form on their official page."))
             return f'''<section class="card focus"><h2>Fill in their form</h2><p>{why}</p>{asks}{opening}{step("form_sent", "I’ve sent the form", "")}
 <p class="small">Only give details you’re happy to share. Shutline never fills in forms for you.</p></section>'''

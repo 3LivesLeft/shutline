@@ -34,7 +34,7 @@
     "id": "cognism-uk",
     "name": "Cognism",
     "regions": [
-      "GB"
+      "*"
     ],
     "listing_type": "Professional contact data",
     "relevance": "Cognism collects business contact data. Consider this route if you want to opt out of its business contact database.",
@@ -59,5 +59,371 @@
     "checked": "2026-12-25",
     "email": "compliance@data-broker.co.uk",
     "email_template": "Hello,\n\nPlease check whether you hold or have supplied my contact details. I object to use of my details for direct marketing and request that you suppress them from future marketing lists where applicable. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\n\nThank you."
+  },
+  {
+    "id": "apollo",
+    "name": "Apollo",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Professional contact data",
+    "relevance": "Apollo sells business contact details to sales and recruitment teams.",
+    "guidance": "Use Apollo’s official removal page. It may ask for your work email address to find your record.",
+    "route": "https://www.apollo.io/privacy-policy/remove",
+    "source": "https://www.apollo.io/privacy-policy",
+    "checked": "2026-12-25",
+    "email": "privacy@apollo.io",
+    "email_template": "Hello,\n\nPlease check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "kaspr",
+    "name": "Kaspr",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Professional contact data",
+    "relevance": "Kaspr shares business profiles and contact details with its customers.",
+    "guidance": "Use Kaspr’s official removal page. It may ask for your work email address to find your record.",
+    "route": "https://kaspr.privacy.saymine.io/kaspr",
+    "source": "https://www.kaspr.io/privacy-policy",
+    "checked": "2026-12-25",
+    "email": "privacy@kaspr.io",
+    "email_template": "Hello,\n\nPlease check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "hunter",
+    "name": "Hunter",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Professional contact data",
+    "relevance": "Hunter collects professional email addresses from public web pages.",
+    "guidance": "Use Hunter’s official removal page. It may ask for your work email address to find your record.",
+    "route": "https://hunter.io/claim",
+    "source": "https://hunter.io/privacy-policy",
+    "checked": "2026-12-25",
+    "email": "privacy@hunter.io",
+    "email_template": "Hello,\n\nPlease check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "signalhire",
+    "name": "SignalHire",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Professional contact data",
+    "relevance": "SignalHire publishes professional profiles taken from public sources.",
+    "guidance": "Use SignalHire’s official removal page. It may ask for your work email address to find your record.",
+    "route": "https://www.signalhire.com/opt-out",
+    "source": "https://www.signalhire.com/opt-out",
+    "checked": "2026-12-25",
+    "email": "support@signalhire.com",
+    "email_template": "Hello,\n\nPlease check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "liveramp-gb",
+    "name": "LiveRamp",
+    "regions": [
+      "GB"
+    ],
+    "listing_type": "Advertising data",
+    "relevance": "LiveRamp links personal data so that companies can target advertising.",
+    "guidance": "Use the contact or portal that LiveRamp lists for your country.",
+    "route": "https://liveramp.com/privacy/",
+    "source": "https://liveramp.com/privacy/",
+    "checked": "2026-12-25",
+    "email": "ukprivacy@liveramp.com",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "liveramp-ar",
+    "name": "LiveRamp",
+    "regions": [
+      "AR"
+    ],
+    "listing_type": "Advertising data",
+    "relevance": "LiveRamp links personal data so that companies can target advertising.",
+    "guidance": "Use the contact or portal that LiveRamp lists for your country.",
+    "route": "https://liveramp.com/privacy/",
+    "source": "https://liveramp.com/privacy/",
+    "checked": "2026-12-25",
+    "email": "privacy.ar@liveramp.com",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "liveramp-br",
+    "name": "LiveRamp",
+    "regions": [
+      "BR"
+    ],
+    "listing_type": "Advertising data",
+    "relevance": "LiveRamp links personal data so that companies can target advertising.",
+    "guidance": "Use the contact or portal that LiveRamp lists for your country.",
+    "route": "https://liveramp.com/privacy/",
+    "source": "https://liveramp.com/privacy/",
+    "checked": "2026-12-25",
+    "email": "privacy.br@liveramp.com",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "liveramp-fr",
+    "name": "LiveRamp",
+    "regions": [
+      "FR"
+    ],
+    "listing_type": "Advertising data",
+    "relevance": "LiveRamp links personal data so that companies can target advertising.",
+    "guidance": "Use the contact or portal that LiveRamp lists for your country.",
+    "route": "https://liveramp.com/privacy/",
+    "source": "https://liveramp.com/privacy/",
+    "checked": "2026-12-25",
+    "email": "cil@liveramp.com",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "liveramp-de",
+    "name": "LiveRamp",
+    "regions": [
+      "DE"
+    ],
+    "listing_type": "Advertising data",
+    "relevance": "LiveRamp links personal data so that companies can target advertising.",
+    "guidance": "Use the contact or portal that LiveRamp lists for your country.",
+    "route": "https://liveramp.com/privacy/",
+    "source": "https://liveramp.com/privacy/",
+    "checked": "2026-12-25",
+    "email": "privacy.de@liveramp.com",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "liveramp-es",
+    "name": "LiveRamp",
+    "regions": [
+      "ES"
+    ],
+    "listing_type": "Advertising data",
+    "relevance": "LiveRamp links personal data so that companies can target advertising.",
+    "guidance": "Use the contact or portal that LiveRamp lists for your country.",
+    "route": "https://liveramp.com/privacy/",
+    "source": "https://liveramp.com/privacy/",
+    "checked": "2026-12-25",
+    "email": "privacy.es@liveramp.com",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "liveramp-it",
+    "name": "LiveRamp",
+    "regions": [
+      "IT"
+    ],
+    "listing_type": "Advertising data",
+    "relevance": "LiveRamp links personal data so that companies can target advertising.",
+    "guidance": "Use the contact or portal that LiveRamp lists for your country.",
+    "route": "https://liveramp.com/privacy/",
+    "source": "https://liveramp.com/privacy/",
+    "checked": "2026-12-25",
+    "email": "privacy.it@liveramp.com",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "liveramp-be",
+    "name": "LiveRamp",
+    "regions": [
+      "BE"
+    ],
+    "listing_type": "Advertising data",
+    "relevance": "LiveRamp links personal data so that companies can target advertising.",
+    "guidance": "Use the contact or portal that LiveRamp lists for your country.",
+    "route": "https://liveramp.com/privacy/",
+    "source": "https://liveramp.com/privacy/",
+    "checked": "2026-12-25",
+    "email": "privacy.be@liveramp.com",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "liveramp-nl",
+    "name": "LiveRamp",
+    "regions": [
+      "NL"
+    ],
+    "listing_type": "Advertising data",
+    "relevance": "LiveRamp links personal data so that companies can target advertising.",
+    "guidance": "Use the contact or portal that LiveRamp lists for your country.",
+    "route": "https://liveramp.com/privacy/",
+    "source": "https://liveramp.com/privacy/",
+    "checked": "2026-12-25",
+    "email": "privacy.nl@liveramp.com",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "liveramp-no",
+    "name": "LiveRamp",
+    "regions": [
+      "NO"
+    ],
+    "listing_type": "Advertising data",
+    "relevance": "LiveRamp links personal data so that companies can target advertising.",
+    "guidance": "Use the contact or portal that LiveRamp lists for your country.",
+    "route": "https://liveramp.com/privacy/",
+    "source": "https://liveramp.com/privacy/",
+    "checked": "2026-12-25",
+    "email": "privacy.no@liveramp.com",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "liveramp-se",
+    "name": "LiveRamp",
+    "regions": [
+      "SE"
+    ],
+    "listing_type": "Advertising data",
+    "relevance": "LiveRamp links personal data so that companies can target advertising.",
+    "guidance": "Use the contact or portal that LiveRamp lists for your country.",
+    "route": "https://liveramp.com/privacy/",
+    "source": "https://liveramp.com/privacy/",
+    "checked": "2026-12-25",
+    "email": "privacy.se@liveramp.com",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "contactout",
+    "name": "ContactOut",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Professional contact data",
+    "relevance": "ContactOut shares work contact details with sales and recruitment teams.",
+    "guidance": "Enter the email address that is most likely to be on your profile.",
+    "route": "https://contactout.com/optout",
+    "source": "https://contactout.com/optout",
+    "checked": "2026-12-25",
+    "form_fields": "Your email address. They send a link to check it’s yours.",
+    "confirms_by_email": true
+  },
+  {
+    "id": "zoominfo",
+    "name": "ZoomInfo",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Professional contact data",
+    "relevance": "ZoomInfo sells professional profiles to sales and marketing teams.",
+    "guidance": "Choose “Request Removal” on ZoomInfo’s privacy page.",
+    "route": "https://www.zoominfo.com/trust-center/your-privacy",
+    "source": "https://www.zoominfo.com/legal/privacy-policy",
+    "checked": "2026-12-25"
+  },
+  {
+    "id": "lusha",
+    "name": "Lusha",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Professional contact data",
+    "relevance": "Lusha shares business contact details with its customers.",
+    "guidance": "Fill in the removal request on Lusha’s privacy page.",
+    "route": "https://www.lusha.com/privacy-center/request-removal/",
+    "source": "https://www.lusha.com/legal/privacy-notice/",
+    "checked": "2026-12-25"
+  },
+  {
+    "id": "rocketreach",
+    "name": "RocketReach",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Professional contact data",
+    "relevance": "RocketReach shares professional contact details with its customers.",
+    "guidance": "Fill in the opt-out form on RocketReach’s site.",
+    "route": "https://rocketreach.co/remove-profile/",
+    "source": "https://rocketreach.co/privacy",
+    "checked": "2026-12-25"
+  },
+  {
+    "id": "spokeo-us",
+    "name": "Spokeo",
+    "regions": [
+      "US"
+    ],
+    "listing_type": "Public people-search listings",
+    "relevance": "Spokeo is a US people-search site. Consider removal if you find a listing that matches you.",
+    "guidance": "Find your listing and copy its web address. Each listing needs its own request.",
+    "route": "https://www.spokeo.com/optout",
+    "source": "https://www.spokeo.com/privacy-policy",
+    "checked": "2026-12-25",
+    "form_fields": "The web address of your listing and your email address.",
+    "confirms_by_email": true,
+    "contact": "https://www.spokeo.com/contact"
+  },
+  {
+    "id": "radaris-us",
+    "name": "Radaris",
+    "regions": [
+      "US"
+    ],
+    "listing_type": "Public people-search listings",
+    "relevance": "Radaris is a US people-search site. Consider removal if you find a listing that matches you.",
+    "guidance": "Use “Remove My Info” on Radaris. It may need to check your identity.",
+    "route": "https://radaris.com/control-privacy",
+    "source": "https://radaris.com/data_privacy_center",
+    "checked": "2026-12-25"
+  },
+  {
+    "id": "acxiom-us",
+    "name": "Acxiom",
+    "regions": [
+      "US"
+    ],
+    "listing_type": "Marketing data",
+    "relevance": "Acxiom sells data about people for marketing.",
+    "guidance": "Choose who the request is for, then fill in the form.",
+    "route": "https://www.acxiom.com/optout/",
+    "source": "https://www.acxiom.com/optout/",
+    "checked": "2026-12-25",
+    "form_fields": "An email address to confirm your request. We couldn’t check the other questions in advance.",
+    "confirms_by_email": true
+  },
+  {
+    "id": "data-axle",
+    "name": "Data Axle",
+    "regions": [
+      "US",
+      "CA"
+    ],
+    "listing_type": "Marketing data",
+    "relevance": "Data Axle sells data about people and businesses for marketing.",
+    "guidance": "Choose the privacy right you want to use, then fill in the form.",
+    "route": "https://www.data-axle.com/privacy-rights-request/",
+    "source": "https://www.data-axle.com/privacy-policy/",
+    "checked": "2026-12-25",
+    "form_fields": "Your name, address, email address and phone number."
+  },
+  {
+    "id": "pdl-us",
+    "name": "People Data Labs",
+    "regions": [
+      "US"
+    ],
+    "listing_type": "Professional contact data",
+    "relevance": "People Data Labs sells professional profiles to other companies.",
+    "guidance": "Fill in the US opt-out form.",
+    "route": "https://www.peopledatalabs.com/do-not-sell-or-share",
+    "source": "https://www.peopledatalabs.com/do-not-sell-or-share",
+    "checked": "2026-12-25",
+    "form_fields": "Your state and email address. Other details are optional."
+  },
+  {
+    "id": "liveramp-us",
+    "name": "LiveRamp",
+    "regions": [
+      "US"
+    ],
+    "listing_type": "Advertising data",
+    "relevance": "LiveRamp links personal data so that companies can target advertising.",
+    "guidance": "Choose “Opt Out Request” in LiveRamp’s privacy choices.",
+    "route": "https://liveramp.com/privacy/my-privacy-choices",
+    "source": "https://liveramp.com/privacy/my-privacy-choices",
+    "checked": "2026-12-25",
+    "form_fields": "Your first name, last name and email address."
   }
 ]
