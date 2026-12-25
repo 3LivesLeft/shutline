@@ -1,0 +1,97 @@
+# Builds the app's image for each version in shutline/config.yaml and publishes it to ghcr.io.
+# A version that is already published is never replaced, so raise `version` to release a change.
+name: Image
+on:
+  push:
+    branches: [main]
+    paths: ["shutline/**", ".github/workflows/image.yml"]
+  pull_request:
+    paths: ["shutline/**", ".github/workflows/image.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: image-${{ github.ref }}
+env:
+  IMAGE: ghcr.io/3livesleft/shutline
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python3 -m unittest discover -s tests
+      - id: version
+        env:
+          RELEASE: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        run: |
+          version=$(sed -nE 's/^version: "?([0-9A-Za-z.-]+)"?$/\1/p' shutline/config.yaml)
+          test -n "$version"
+          publish=$RELEASE
+          if [ "$publish" = true ] && docker buildx imagetools inspect "$IMAGE:$version" >/dev/null 2>&1; then
+            echo "::notice::$version is already published. Raise the version to release a change."
+            publish=false
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+  build:
+    needs: check
+    if: needs.check.outputs.publish == 'true' || github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, platform: linux/amd64, runner: ubuntu-24.04 }
+          - { arch: aarch64, platform: linux/arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - if: needs.check.outputs.publish == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: shutline
+          platforms: ${{ matrix.platform }}
+          push: ${{ needs.check.outputs.publish == 'true' }}
+          provenance: false
+          tags: ${{ env.IMAGE }}:${{ needs.check.outputs.version }}-${{ matrix.arch }}
+          labels: |
+            io.hass.type=app
+            io.hass.name=Shutline
+            io.hass.arch=${{ matrix.arch }}
+            io.hass.version=${{ needs.check.outputs.version }}
+            org.opencontainers.image.title=Shutline
+            org.opencontainers.image.description=Ask data brokers to remove your personal data, then track their replies.
+            org.opencontainers.image.source=https://github.com/3LivesLeft/shutline
+            org.opencontainers.image.url=https://shutline.net/
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.version=${{ needs.check.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+  publish:
+    needs: [check, build]
+    if: needs.check.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          docker buildx imagetools create -t "$IMAGE:$VERSION" -t "$IMAGE:latest" \
+            "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-aarch64"
