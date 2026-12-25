@@ -197,6 +197,7 @@ article > details summary { color: var(--accent); font-weight: 650; }
 .draft { --status-color: #788992; }
 .action { --status-color: #bf801b; }
 .pending { --status-color: #4b86c3; }
+.queued { --status-color: #7c65bc; }
 .resolved { --status-color: #26886d; }
 .refused { --status-color: #b84b69; }
 .badge {
@@ -237,4 +238,10 @@ article > details summary { color: var(--accent); font-weight: 650; }
     padding: .5rem .7rem;
     border: 1px solid var(--border);
     border-radius: .55rem;
+}
+
+input[form="approve-batch"] {
+    width: auto;
+    min-height: auto;
+    vertical-align: middle;
 }

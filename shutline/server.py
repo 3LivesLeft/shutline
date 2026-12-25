@@ -2,6 +2,7 @@
 
 import html
 import hashlib
+import hmac
 import imaplib
 import json
 import os
@@ -46,6 +47,8 @@ STATUSES = {
     "Action needed": ("action", "Open the request route and complete the required steps."),
     "Awaiting email confirmation": ("action", "Check your inbox and follow the broker’s confirmation link."),
     "Confirmation link failed": ("action", "Ask the broker for a direct link or manual confirmation."),
+    "Queued": ("queued", "Approved for background delivery."),
+    "Delivery needs review": ("action", "Check SMTP settings and delivery before trying again."),
     "Sent": ("pending", "The request is with the organisation. Record the outcome when it replies."),
     "Deleted": ("resolved", "The organisation confirmed it deleted the data covered by this request."),
     "Suppressed": ("resolved", "The organisation confirmed suppression or an opt-out."),
@@ -56,6 +59,7 @@ STATUSES = {
 STATUS_GROUPS = {
     "draft": "Drafts",
     "action": "Needs your action",
+    "queued": "Queued to send",
     "pending": "Awaiting broker reply",
     "resolved": "Resolved",
     "refused": "Refused",
@@ -290,6 +294,85 @@ def poll_replies():
             continue
 
 
+def batch_snapshot(broker, profile, options):
+    if not options.get("smtp_enabled") or not options.get("smtp_host"):
+        raise ValueError
+    if not broker.get("email") or profile.get("region") not in broker["regions"]:
+        raise ValueError
+    body = broker["email_template"].format_map(profile)
+    sender = address(options.get("smtp_sender", ""))
+    recipient = address(broker["email"])
+    payload = json.dumps([broker["id"], sender, recipient, SUBJECT, body], ensure_ascii=False)
+    signature = hmac.digest(TOKEN.encode(), payload.encode(), "sha256").hex()
+    return sender, recipient, body, signature
+
+
+def queue_batch(selections):
+    options = smtp_options()
+    with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        profile = read_profile(db)
+        for selection in dict.fromkeys(selections):
+            broker_id, signature = selection.split(":", 1)
+            broker = BROKERS[broker_id]
+            sender, recipient, body, expected = batch_snapshot(broker, profile, options)
+            if not secrets.compare_digest(signature, expected):
+                raise ValueError
+            rows = db.execute(
+                """SELECT c.id, c.status, d.case_id FROM cases c
+                   LEFT JOIN deliveries d ON d.case_id = c.id
+                   WHERE c.broker_id = ? ORDER BY c.id""", (broker_id,)
+            ).fetchall()
+            if any(delivery is not None or status not in ("Draft", "Archived") for _, status, delivery in rows):
+                continue
+            draft = next((case_id for case_id, status, _ in rows if status == "Draft"), None)
+            case_id = draft or db.execute(
+                "INSERT INTO cases (company, email, broker_id) VALUES (?, ?, ?)",
+                (broker["name"], recipient, broker_id),
+            ).lastrowid
+            db.execute("UPDATE cases SET status = 'Queued', email = ? WHERE id = ?", (recipient, case_id))
+            db.execute("INSERT INTO send_queue VALUES (?, ?, ?, ?)", (case_id, sender, recipient, body))
+
+
+def drain_one():
+    options = smtp_options()
+    if not options.get("smtp_enabled") or not options.get("smtp_host"):
+        return
+    with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT case_id, sender, recipient, body FROM send_queue ORDER BY case_id LIMIT 1").fetchone()
+        if row is None:
+            return
+        case_id, sender, recipient, body = row
+        if sender != options.get("smtp_sender"):
+            db.execute("UPDATE cases SET status = 'Delivery needs review' WHERE id = ?", (case_id,))
+            db.execute("DELETE FROM send_queue WHERE case_id = ?", (case_id,))
+            return
+        message_id = make_msgid(domain=sender.rsplit("@", 1)[1])
+        db.execute("INSERT INTO deliveries (case_id, state, message_id) VALUES (?, 'review', ?)", (case_id, message_id))
+        db.execute("DELETE FROM send_queue WHERE case_id = ?", (case_id,))
+    status = "Delivery needs review"
+    try:
+        send_email(options, recipient, SUBJECT, body, message_id)
+        status = "Sent"
+    except (OSError, ValueError):
+        pass
+    with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
+        if status == "Sent":
+            db.execute("UPDATE deliveries SET state = 'accepted' WHERE case_id = ?", (case_id,))
+        db.execute("UPDATE cases SET status = ? WHERE id = ?", (status, case_id))
+
+
+def poll_send_queue():
+    while True:
+        try:
+            drain_one()
+        except sqlite3.Error:
+            # A claimed request stays on record for review if SMTP delivery is uncertain.
+            pass
+        threading.Event().wait(30)
+
+
 def page(content):
     return f"""<!doctype html>
 <html lang="en">
@@ -360,6 +443,7 @@ class Handler(BaseHTTPRequestHandler):
             if broker_id and status != "Archived":
                 existing[broker_id] = (case_id, status)
         cards = []
+        selectable = False
         sender = smtp.get("smtp_sender", "") if smtp.get("smtp_enabled") else ""
         for broker in BROKERS.values():
             if profile["region"] not in broker["regions"]:
@@ -374,6 +458,10 @@ class Handler(BaseHTTPRequestHandler):
                     action = f'''<form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <input type="hidden" name="broker" value="{escape(broker["id"])}">
 <button name="prepare_email" value="yes">Prepare email draft</button></form>'''
+                if sender and (not case or case[1] == "Draft"):
+                    _, _, _, signature = batch_snapshot(broker, profile, smtp)
+                    selectable = True
+                    action += f'<p><label><input type="checkbox" form="approve-batch" name="batch_broker" value="{escape(broker["id"])}:{signature}"> Include in batch</label></p>'
                 route = f'''<p><strong>Email recipient</strong> {escape(broker["email"])}</p>
 {from_line}<p><strong>Subject</strong> {escape(SUBJECT)}</p>
 <details><summary>See exact message and personal details</summary>
@@ -387,10 +475,16 @@ class Handler(BaseHTTPRequestHandler):
 <p><a href="{escape(broker["source"])}" target="_blank" rel="noopener noreferrer">Official source</a>
  · Checked {escape(broker["checked"])}</p></article>''')
         entries = "".join(cards) or "<p>No verified routes for your country yet.</p>"
+        approval = ""
+        if selectable:
+            approval = f'''<form method="post" id="approve-batch"><input type="hidden" name="token" value="{TOKEN}">
+<input type="hidden" name="batch_approve" value="yes">
+<p>Choose the recipients above. Approval queues the exact messages shown for background sending.</p>
+<button>Approve and queue selected emails</button></form>'''
         return f'''<section><h2>Batch preview · {escape(profile["region"])}</h2>
 <p>These routes are relevant to your country. A directory entry is not evidence the organisation has your data.
 Opening this preview does not create or send requests.</p>
-<p><a href="./#directory">Back to broker directory</a></p>{entries}</section>'''
+<p><a href="./#directory">Back to broker directory</a></p>{entries}{approval}</section>'''
 
     def summary(self, cases):
         counts = Counter(case[3] for case in cases if case[3] != "Archived" and not case[6])
@@ -466,9 +560,11 @@ Opening this preview does not create or send requests.</p>
                 {"subject": subject, "body": request_body}, quote_via=quote
             )
             options = "".join(
-                f'<option{" selected" if value == status else ""}>{value}</option>' for value in STATUSES
+                f'<option{" selected" if value == status else ""}>{value}</option>' for value in STATUSES if value not in ("Queued", "Delivery needs review") or value == status
             )
-            if request_url:
+            if status == "Queued":
+                action = ""
+            elif request_url:
                 action = f'<a href="{escape(request_url)}" target="_blank" rel="noopener noreferrer">Open official request route</a>'
             else:
                 action = f'<a href="{escape(link)}">Open email draft</a>'
@@ -500,14 +596,18 @@ Opening this preview does not create or send requests.</p>
             group, guidance = STATUSES[status]
             if status == "Confirmation link failed" and request_url == BROKERS["192-uk"]["route"]:
                 action += ' · <a href="https://www.192.com/help/contact/" target="_blank" rel="noopener noreferrer">Contact 192.com</a>'
+            status_form = f'''<form method="post"><input type="hidden" name="token" value="{TOKEN}">
+<input type="hidden" name="id" value="{case_id}">
+<div class="actions"><label>Status <select name="status">{options}</select></label>
+<button>Save status</button></div></form>'''
+            if status == "Queued":
+                status_form = f'''<form method="post"><input type="hidden" name="token" value="{TOKEN}">
+<button name="cancel_queued" value="{case_id}">Cancel queued email</button></form>'''
             items.append(f'''<article id="case-{case_id}"><div class="case-heading"><h3>{escape(company)}</h3>
 <span class="badge {group}">{escape(status)}</span></div>
 <p class="case-status">{escape(guidance)}</p>
 <p>{escape(email)} {action}</p>
-{review}<form method="post"><input type="hidden" name="token" value="{TOKEN}">
-<input type="hidden" name="id" value="{case_id}">
-<div class="actions"><label>Status <select name="status">{options}</select></label>
-<button>Save status</button></div></form></article>''')
+{review}{status_form}</article>''')
         query = parse_qs(urlsplit(self.path).query)
         check_result = query.get("reply_check", [""])[0]
         notice = ""
@@ -519,6 +619,7 @@ Opening this preview does not create or send requests.</p>
         mail_setup = parse_qs(urlsplit(self.path).query).get("mail_setup", [""])[0]
         setup_notice = '<p class="panel" role="status">Mail settings saved. Send an SMTP test and check the reply mailbox below.</p>' if mail_setup == "saved" else ""
 
+        batch_notice = '<p role="status">Selected requests added to the background queue.</p>' if query.get("batch_queued") == ["yes"] else ""
         setup_links = []
         if not profile:
             setup_links.append('<a href="#profile-settings" data-open-panel>Add your removal profile</a>')
@@ -531,7 +632,7 @@ Opening this preview does not create or send requests.</p>
 {setup}
 {self.summary(cases)}
 <div class="dashboard-grid">
-<section id="requests"><h2>Removal cases</h2>{''.join(items) or '<p class="panel">No cases yet.</p>'}
+<section id="requests"><h2>Removal cases</h2>{batch_notice}{''.join(items) or '<p class="panel">No cases yet.</p>'}
 <details class="panel"><summary>Add an organisation</summary>
 <form method="post"><input type="hidden" name="token" value="{TOKEN}">
 <div class="field-grid"><label>Organisation <input name="company" required maxlength="120"></label>
@@ -695,7 +796,7 @@ document.querySelectorAll("[data-open-panel]").forEach(link => {{
             if case[1] and db.execute(
                 """SELECT 1 FROM cases LEFT JOIN deliveries ON deliveries.case_id = cases.id
                    WHERE cases.broker_id = ? AND cases.id != ?
-                   AND (cases.status = 'Sent' OR deliveries.case_id IS NOT NULL)""",
+                   AND (cases.status IN ('Queued', 'Sent') OR deliveries.case_id IS NOT NULL)""",
                 (case[1], case_id),
             ).fetchone():
                 self.render('<p>Another request to this broker has already been sent or attempted.</p><p><a href="./#requests">Return to cases</a></p>', 409)
@@ -731,6 +832,17 @@ document.querySelectorAll("[data-open-panel]").forEach(link => {{
             fields = parse_qs(self.rfile.read(length).decode(), max_num_fields=12)
             if not secrets.compare_digest(fields["token"][0].encode(), TOKEN.encode()):
                 self.send_error(403)
+                return
+            if "batch_approve" in fields:
+                queue_batch(fields["batch_broker"])
+                self.redirect("?batch_queued=yes#requests")
+                return
+            if "cancel_queued" in fields:
+                case_id = int(fields["cancel_queued"][0])
+                with closing(sqlite3.connect(DATA / "cases.sqlite3")) as db, db:
+                    if db.execute("DELETE FROM send_queue WHERE case_id = ?", (case_id,)).rowcount:
+                        db.execute("UPDATE cases SET status = 'Draft' WHERE id = ?", (case_id,))
+                self.redirect(f"#case-{case_id}")
                 return
             if "mail_provider" in fields:
                 connect_provider(fields["mail_provider"][0], fields["provider_email"][0], fields["provider_password"][0])
@@ -802,7 +914,9 @@ document.querySelectorAll("[data-open-panel]").forEach(link => {{
                     status = fields["status"][0]
                     if status not in STATUSES:
                         raise ValueError
-                    db.execute("UPDATE cases SET status = ? WHERE id = ?", (status, int(fields["id"][0])))
+                    if status in ("Queued", "Delivery needs review"):
+                        raise ValueError
+                    db.execute("UPDATE cases SET status = ? WHERE id = ? AND status != 'Queued'", (status, int(fields["id"][0])))
                 elif "broker" in fields:
                     broker = BROKERS[fields["broker"][0]]
                     if "prepare_email" in fields:
@@ -863,6 +977,9 @@ def initialise_database():
             email TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'Draft'
         )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS send_queue (
+            case_id INTEGER PRIMARY KEY, sender TEXT NOT NULL, recipient TEXT NOT NULL, body TEXT NOT NULL
+        )""")
         db.execute("CREATE TABLE IF NOT EXISTS deliveries (case_id INTEGER PRIMARY KEY, state TEXT NOT NULL)")
         if "message_id" not in {col[1] for col in db.execute("PRAGMA table_info(deliveries)")}:
             db.execute("ALTER TABLE deliveries ADD COLUMN message_id TEXT")
@@ -881,6 +998,9 @@ def initialise_database():
         if "broker_id" not in columns:
             db.execute("ALTER TABLE cases ADD COLUMN broker_id TEXT")
 
+        db.execute("""UPDATE cases SET status = 'Delivery needs review' WHERE status = 'Queued'
+            AND id NOT IN (SELECT case_id FROM send_queue)""")
+
 
 def main():
     if OPTIONS.exists():
@@ -894,6 +1014,7 @@ def main():
     os.setgid(account.pw_gid)
     os.setuid(account.pw_uid)
     initialise_database()
+    threading.Thread(target=poll_send_queue, daemon=True).start()
     threading.Thread(target=poll_replies, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8099), Handler).serve_forever()
 

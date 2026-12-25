@@ -18,6 +18,10 @@ Open **Settings → Connect a mail account** and choose Gmail, iCloud Mail, Yaho
 
 For a manually added email case, open **Review and send by SMTP**, check the sender and recipient, and edit the message before choosing **Send this request**. A case moves to **Sent** when your SMTP provider accepts the message. A delivery whose result is uncertain is flagged for review to prevent repeated sends. Web forms and email confirmation links remain manual.
 
+## Approve and send a batch
+
+Open **Broker directory → Preview requests for your country**. Review the recipient and message for each email and select the ones you want to send. **Approve and queue selected emails** saves the approved message and sends one queued request at a time through your SMTP provider. Queued requests survive an app restart and can be cancelled until the worker claims them. Any uncertain delivery needs manual review. Forms stay manual.
+
 ## Match replies
 
 In **Settings → Reply matching**, enter the IMAP TLS settings for a dedicated mailbox or folder. Shutline checks up to the latest 100 message headers every 15 minutes. **Check for replies** runs the same check on demand. The mailbox is opened read-only. Shutline matches reply headers to the Message-ID it added to an outgoing SMTP request and records the subject. You still confirm the outcome manually.
@@ -30,4 +34,4 @@ Install or reuse the [community Tailscale app](https://github.com/hassio-addons/
 
 ## Next slice
 
-Expand the verified directory as official routes are checked. A background send queue, outcome recognition and public listing checks can follow after the SMTP workflow has been tested with real providers.
+Expand the verified directory as official routes are checked. Outcome recognition and public listing checks can follow after the SMTP workflow has been tested with real providers.
