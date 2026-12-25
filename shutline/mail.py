@@ -276,6 +276,15 @@ def suggest_outcomes(mailbox, matched, sent=None):
     return results
 
 
+def read_unclear_again():
+    """After the rules improve, look again at replies they could not understand. A reply the user has judged is left alone."""
+    with REPLY_LOCK, store.connect(write=True) as db:
+        if store.get_state(db, "rules") != triage.RULES:
+            db.execute("""UPDATE replies SET triage_state = NULL WHERE triage_state = 'unclear'
+                          AND case_id NOT IN (SELECT case_id FROM events WHERE kind = 'undone')""")
+            store.set_state(db, "rules", triage.RULES)
+
+
 def set_triage(enabled):
     with REPLY_LOCK, store.connect(write=True) as db:
         db.execute("INSERT OR REPLACE INTO triage_settings VALUES (1, ?)", (int(enabled),))
@@ -397,8 +406,10 @@ def check_replies():
 
 
 def poll_replies():
+    pause = 60  # The first check comes soon after a start, for example after an update.
     while True:
-        threading.Event().wait(900)
+        threading.Event().wait(pause)
+        pause = 900
         with store.connect() as db:
             wanted = store.mailbox_settings(db) and db.execute("SELECT 1 FROM deliveries WHERE state = 'accepted' LIMIT 1").fetchone()
         if wanted:

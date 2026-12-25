@@ -119,6 +119,53 @@ class TriageRules(unittest.TestCase):
         answer = triage.suggest("Thanks for contacting us. We’ve received your email.\n\n- Submit the Removal form. We’ll delete your profile and keep your details on a suppression list.")
         self.assertEqual((answer["outcome"], answer["quote"]), ("acknowledged", "We've received your email."))
 
+    FOOTER = ("\n\nBest regards,\nThe Team\n\nNeed help? We’re here if you need it. Just contact us now.\n\n"
+              "To make sure you receive our emails, please add removals@broker.example to your contacts.\nTerms of use | Privacy Policy")
+
+    def test_common_ways_to_give_a_final_answer(self):
+        for outcome, body in (
+            ('no_data', 'Based on the specific identifiers provided, we do not process or hold any matching personal data or profiles in our systems.'),
+            ('no_data', 'Based on the information you provided, we do not hold any personal data about you.'),
+            ('no_data', "We don't have any matching records in our database."),
+            ('no_data', 'After searching our systems, we could not find any data associated with your email address.'),
+            ('no_data', 'We have no records matching the details you provided.'),
+            ('no_data', 'We have checked our database and found no profile associated with this email address.'),
+            ('no_data', 'Your email address is not in our database.'),
+            ('no_data', 'We were unable to locate any personal data relating to you in our systems.'),
+            ('no_data', 'There is no data associated with your email address in our systems.'),
+            ('no_data', 'We can confirm that we do not hold or process any personal data relating to you.'),
+            ('deleted', 'Your profile has been removed from our database.'),
+            ('deleted', 'We have removed your profile from our database and it will no longer appear in search results.'),
+            ('deleted', "We've processed your request and deleted your personal data."),
+            ('deleted', 'Your data has been permanently deleted from our systems.'),
+            ('deleted', 'We have completed your deletion request.'),
+            ('deleted', 'Your request has been completed and your data has been removed.'),
+            ('deleted', 'We have now removed all information associated with your email address from our database.'),
+        ):
+            with self.subTest(body):
+                answer = triage.suggest("Hi,\n\n" + body + self.FOOTER)
+                self.assertEqual((answer or {}).get("outcome"), outcome)
+
+    def test_answers_that_are_not_final(self):
+        for body in (
+            'We do not hold any matching records under that address, but we hold other data about you.',
+            'Based on the information provided, we could not verify your identity.',
+            'We do not hold any matching data in our marketing systems only.',
+            'We do not process any data in our systems without consent.',
+            'If we do not hold any matching personal data in our systems, we will let you know.',
+            'Based on the identifiers provided, we do not hold any matching personal data in our systems. However, we still hold your invoice.',
+            'We do not hold personal data in our systems for longer than two years.',
+            'Your profile will be removed from our database.',
+            'We have not deleted your personal data.',
+            'We do not process or hold any payment data in our systems.',
+            'We do not hold any personal data in our systems for marketing.',
+            'We do not have any records in our database older than 2020.',
+            'Has your data been deleted?',
+            'Your email address is not in our marketing database.',
+        ):
+            with self.subTest(body):
+                self.assertNotIn((triage.suggest("Hi,\n\n" + body + self.FOOTER) or {}).get("outcome"), COMPLETED)
+
     def test_no_data_with_an_offer_to_search_again(self):
         found = "We've conducted an investigation to the best of our ability and found no data linked to the following: alex@example.test."
         rest = (" Regardless, we have added this information to our suppression list to prevent it from being added to our database in the future.\n\n"
@@ -1130,6 +1177,24 @@ class Automatic(LateReplies):
         self.assertEqual(self.status("cognism-uk"), "Sent")
         self.assertIn("Record the reply", self.request())
         self.request(undo=reply_id)
+        self.assertEqual(self.status("cognism-uk"), "Sent")
+
+    def test_better_rules_read_unclear_replies_again(self):
+        self.begin()
+        self.reply(5, "Based on the specific identifiers provided, we do not process or hold any matching personal data or profiles in our systems.")
+        with mock.patch.object(triage, "suggest", return_value=None):
+            self.check()
+        self.assertIn("Record the reply", self.request())
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "Sent")
+        mail.read_unclear_again()  # Runs when the app starts.
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "No data held")
+        # An outcome the user undid is not applied again by the next rules.
+        self.request(undo=self.sql("SELECT rowid FROM replies")[0][0])
+        with mock.patch.object(triage, "RULES", triage.RULES + 1):
+            mail.read_unclear_again()
+        self.check()
         self.assertEqual(self.status("cognism-uk"), "Sent")
 
     def test_replies_found_together_are_taken_in_order(self):
