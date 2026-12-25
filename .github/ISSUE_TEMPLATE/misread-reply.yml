@@ -1,0 +1,56 @@
+name: Report a reply it misread
+description: Shutline recorded the wrong outcome, or couldn't understand a broker's reply.
+title: "Misread reply: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are public.** Replace names, email addresses, phone numbers, postal addresses and reference numbers with made-up ones before you post. Please don't attach the email or a screenshot of it.
+  - type: textarea
+    id: wording
+    attributes:
+      label: What did the reply say?
+      description: Paste the sentence or two that Shutline got wrong, with your personal details replaced.
+      placeholder: We have removed Alex Example from our database.
+    validations:
+      required: true
+  - type: input
+    id: recorded
+    attributes:
+      label: What did Shutline record?
+      description: The outcome it showed, or "It asked me" if it couldn't tell.
+      placeholder: No data held
+    validations:
+      required: true
+  - type: dropdown
+    id: meaning
+    attributes:
+      label: What did the reply really mean?
+      options:
+        - They deleted my data
+        - They won't use my data for marketing
+        - They don't hold any data about me
+        - They refused
+        - They need something from me
+        - They received my request and will answer later
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: company
+    attributes:
+      label: Which company sent it?
+      description: Optional.
+  - type: input
+    id: version
+    attributes:
+      label: Shutline version
+      description: Optional. It's on the app's page in Home Assistant.
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Personal details
+      options:
+        - label: I've removed or replaced all personal details.
+          required: true

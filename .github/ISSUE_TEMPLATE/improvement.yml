@@ -1,0 +1,32 @@
+name: Report a bug or suggest an improvement
+description: Something went wrong, or you have an idea for the app, code or website.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are public**, so please leave out personal details and app passwords, including in logs and screenshots.
+
+        Planning to change the code yourself? Read [how to contribute](https://github.com/3LivesLeft/shutline/blob/main/CONTRIBUTING.md). Small fixes can go straight to a pull request.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is this about?
+      options:
+        - Something isn't working
+        - An idea for the app
+        - A code change I'd like to make
+        - The website or instructions
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Tell us more
+      description: For a bug, say what you did, what happened and what you expected.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Shutline version
+      description: Optional, but helpful for bugs. It's on the app's page in Home Assistant.

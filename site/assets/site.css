@@ -153,6 +153,7 @@ section { padding: var(--gap) var(--gutter); scroll-margin-top: 0; }
 .contribute li:last-child { border: 0; }
 .contribute h3 { color: var(--mint); }
 .contribute li p { color: #d3d6e8; }
+.contribute li .text { margin-top: .5rem; }
 
 /* Questions */
 .questions { display: grid; grid-template-columns: 1fr 2fr; gap: 2rem 6vw; }
