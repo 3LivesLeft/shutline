@@ -36,11 +36,13 @@ def setup_step(db):
 def allowed_step(db, wanted=None):
     """The step to show: the one reached, or an earlier one the user asked for."""
     reached = setup_step(db)
+    if reached == "replies":  # A step that older versions had.
+        reached = "review"
     if reached not in pages.SETUP:
         reached = "details"
     if reached != "details" and not store.read_profile(db):
         reached = "details"
-    if reached in ("replies", "review") and not (store.can_send(store.smtp_options(db)) and store.mailbox_settings(db)):
+    if reached == "review" and not (store.can_send(store.smtp_options(db)) and store.mailbox_settings(db)):
         reached = "email"
     if wanted in pages.SETUP and pages.SETUP.index(wanted) < pages.SETUP.index(reached):
         return wanted
@@ -127,7 +129,7 @@ class Handler(BaseHTTPRequestHandler):
         if name in ASSETS:
             self.reply(Path(__file__).with_name(name).read_bytes(), ASSETS[name], cache="no-cache")
             return
-        views = {"": self.home, "brokers": self.brokers, "broker": self.broker, "approve": self.approve, "reminders": self.reminders, "more": self.more,
+        views = {"": self.home, "brokers": self.brokers, "broker": self.broker, "approve": self.approve, "reminders": self.reminders, "more": self.more, "automatic": self.automatic,
                  "settings": self.settings, "email": self.email, "advanced": self.advanced}
         with store.connect() as db:
             if name == "version":
@@ -165,16 +167,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def setup_view(self, db, query):
         step = allowed_step(db, query.get("step", [None])[0])
-        if "provider" in query and step in ("replies", "review"):
+        if "provider" in query and step == "review":
             step = "email"
         profile, options, mailbox = store.read_profile(db), store.smtp_options(db), store.mailbox_settings(db)
         if step == "details":
             return pages.setup_details(profile, query)
         if step == "email":
             return pages.setup_email(self.attempt(db), options, mailbox, profile, query)
-        if step == "replies":
-            chosen = store.get_state(db, "suggest_chosen")
-            return pages.setup_replies(options, store.triage_enabled(db) if chosen else True, query)
         return pages.setup_review(automation.to_approve(db), profile, options, len(automation.load_cases(db)), query)
 
     def home(self, db, query):
@@ -217,7 +216,8 @@ class Handler(BaseHTTPRequestHandler):
         if case:
             events = db.execute("SELECT kind, at, detail FROM events WHERE case_id = ? ORDER BY id", (case["id"],)).fetchall()
             approval = db.execute("SELECT sender, recipient, subject, body FROM approvals WHERE case_id = ?", (case["id"],)).fetchone()
-        return pages.broker_page(broker, case, events, approval, broker in self.pending(db), store.read_profile(db), store.smtp_options(db), query)
+        return pages.broker_page(broker, case, events, approval, broker in self.pending(db), store.read_profile(db), store.smtp_options(db),
+                                 automation.is_automatic(db), query)
 
     def approve(self, db, query):
         return pages.approve_page(self.pending(db), store.read_profile(db), store.smtp_options(db), len(automation.load_cases(db)), query)
@@ -227,6 +227,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def more(self, db, query):
         return pages.more_page([case for case in automation.load_cases(db) if case["addition"]], query)
+
+    def automatic(self, _db, query):
+        return pages.automatic_page(query)
 
     def settings(self, db, query):
         skipped = sum(directory.BROKERS.get(row[0]) is not None for row in db.execute("SELECT broker_id FROM skipped_brokers"))
@@ -287,17 +290,22 @@ class Handler(BaseHTTPRequestHandler):
             step = fields["step"][0]
             automation.finish_task(int(fields["case"][0]), step)
             return self.case_page(int(fields["case"][0]), {"wait": "waiting", "cancel_reminder": "reminder_cancelled", "cancel_addition": "cancel_addition"}.get(step, "outcome"))
+        if "undo" in fields:
+            case_id = automation.undo_reply(int(fields["undo"][0]))
+            return self.case_page(case_id, "undone") if case_id else ""
         if "cancel_queued" in fields:
             automation.cancel_queued(int(fields["cancel_queued"][0]))
             return "?ok=cancelled"
         if "restore" in fields:
-            automation.restore_broker(fields["restore"][0])
-            return "approve"
+            automatic = automation.restore_broker(fields["restore"][0])
+            return f"broker?id={quote(fields['restore'][0])}&ok=restored" if automatic else "approve"
+        if "suggest" in fields:
+            return self.suggestions(source, fields)
         if "status" in fields:
             automation.set_case_status(int(fields["id"][0]), fields["status"][0])
             return "advanced?ok=outcome"
         actions = {
-            "save_details": self.save_details, "connect": self.connect_account, "suggestions": self.suggestions, "approve": self.approve_messages, "remind": self.remind, "more": self.add_details,
+            "save_details": self.save_details, "connect": self.connect_account, "approve": self.approve_messages, "remind": self.remind, "more": self.add_details,
             "pause": self.pause, "resume": self.resume, "check_replies": self.check_replies, "test_connection": self.test_connection,
             "save_smtp": self.save_smtp, "save_imap": self.save_imap, "disconnect": self.disconnect, "clear_details": self.clear_details,
             "add_case": self.add_case, "reply_test": self.reply_test, "send_case": self.send_case,
@@ -331,7 +339,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reach("email")
             return "setup"
         with store.connect() as db:
-            if any(case["addition"] for case in automation.load_cases(db)):
+            if not automation.is_automatic(db) and any(case["addition"] for case in automation.load_cases(db)):
                 return "more?ok=saved_more"
         return "settings?ok=saved"
 
@@ -340,18 +348,24 @@ class Handler(BaseHTTPRequestHandler):
             return f"{'setup' if source == 'setup' else 'email'}?provider={quote(fields['provider'][0])}"
         if source == "setup":
             with store.connect(write=True) as db:
-                store.set_state(db, "setup", "replies")
-            return "setup"
+                store.set_state(db, "setup", "review")
+            return "setup?ok=connected"
         return "settings?ok=connected"
 
     def suggestions(self, source, fields):
-        enabled = {"yes": True, "no": False}[fields["suggest"][0]]
+        mode = fields["suggest"][0]
+        if mode not in ("auto", "yes", "no"):
+            raise ValueError
+        enabled = mode != "no"
+        automation.set_automatic(mode == "auto")
         mail.set_triage(enabled)
         with store.connect(write=True) as db:
             store.set_state(db, "suggest_chosen", True)
         if source == "setup":
             self.reach("review")
             return "setup"
+        if mode == "auto":
+            return (source or "") + "?ok=auto_on" + ("#automation" if source else "")
         return "settings?ok=" + ("suggest_on" if enabled else "suggest_off") + "#automation"
 
     def approve_messages(self, source, fields):
@@ -366,6 +380,10 @@ class Handler(BaseHTTPRequestHandler):
         if source == "setup":
             with store.connect(write=True) as db:
                 store.set_state(db, "setup", "done")
+                chosen = store.get_state(db, "suggest_chosen")
+            automation.set_automatic(fields.get("automatic") == ["yes"])
+            if not chosen:
+                mail.set_triage(True)
         return "?ok=" + (("started" if source == "setup" else "approved") if queued else "choices")
 
     def add_details(self, _source, fields):
@@ -408,7 +426,8 @@ class Handler(BaseHTTPRequestHandler):
                                                 "sending": sending, "replies": replies, "servers": servers})
         if source == "setup":
             if working:
-                self.reach("replies")
+                self.reach("review")
+                return "setup?ok=connected"
             return "setup"
         if not working:
             return "email"

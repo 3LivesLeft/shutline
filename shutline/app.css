@@ -225,3 +225,8 @@ div.slim { display: flex; flex-direction: column; gap: 1.4rem; }
 .area-chart { order: 1; }
 .area-outcomes { order: 2; }
 @media (min-width: 860px) { .split, .home { display: grid; } .area-side { display: flex; flex-direction: column; gap: 1.5rem; } .area-chart, .area-outcomes { order: 0; } }
+
+/* Details to paste into a form */
+.copy li { align-items: center; }
+.copy strong { display: block; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.copy .small-button { flex: none; }

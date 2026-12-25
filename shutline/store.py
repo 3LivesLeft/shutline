@@ -155,6 +155,7 @@ def initialise():
             db.execute(statement)
         for table, column, kind in (
             ("deliveries", "message_id", "TEXT"), ("replies", "suggestion", "TEXT"), ("replies", "triage_state", "TEXT"),
+            ("replies", "sender", "TEXT"), ("replies", "received", "TEXT"), ("replies", "previous", "TEXT"),
             ("cases", "request_url", "TEXT"), ("cases", "is_test", "INTEGER NOT NULL DEFAULT 0"), ("cases", "broker_id", "TEXT"),
         ):
             if column not in {row[1] for row in db.execute(f"PRAGMA table_info({table})")}:

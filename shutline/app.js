@@ -87,3 +87,32 @@ if (live) setInterval(async () => {
 // Open the section that a link points to.
 const target = location.hash && document.getElementById(location.hash.slice(1));
 if (target instanceof HTMLDetailsElement) target.open = true;
+
+// Copy one detail for pasting into a form. Home Assistant often runs without HTTPS, where only the older method works.
+const copyText = async text => {
+    try {
+        await navigator.clipboard.writeText(text);
+        return true;
+    } catch { /* Not allowed here. */ }
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.readOnly = true;
+    area.className = "hidden";
+    document.body.append(area);
+    area.select();
+    area.setSelectionRange(0, text.length);
+    const copied = document.execCommand("copy");
+    area.remove();
+    return copied;
+};
+document.querySelectorAll("[data-copy]").forEach(button => {
+    button.hidden = false;
+    const label = button.querySelector("[data-label]");
+    label.setAttribute("aria-live", "polite");
+    button.addEventListener("click", async () => {
+        const copied = await copyText(button.dataset.copy);
+        button.focus();
+        label.textContent = copied ? "Copied" : "Select it";
+        setTimeout(() => { label.textContent = "Copy"; }, 2000);
+    });
+});

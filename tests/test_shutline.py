@@ -115,6 +115,34 @@ class TriageRules(unittest.TestCase):
         case = next(case for case in CASES if case["id"] == "ack-six-days-boilerplate")
         self.assertEqual(triage.suggest(case["body"])["asks_details"], True)
 
+    def test_a_promise_to_delete_is_not_the_quote(self):
+        answer = triage.suggest("Thanks for contacting us. We’ve received your email.\n\n- Submit the Removal form. We’ll delete your profile and keep your details on a suppression list.")
+        self.assertEqual((answer["outcome"], answer["quote"]), ("acknowledged", "We've received your email."))
+
+    def test_no_data_with_an_offer_to_search_again(self):
+        found = "We've conducted an investigation to the best of our ability and found no data linked to the following: alex@example.test."
+        rest = (" Regardless, we have added this information to our suppression list to prevent it from being added to our database in the future.\n\n"
+                "If you have an alternative business email address or LinkedIn URL for the profile you'd like removed, "
+                "please submit a new ticket with that information so we can continue the search.")
+        self.assertEqual(triage.suggest("Hello,\n\nThank you for reaching out to us regarding your deletion request.\n\n" + found + rest),
+                         {"outcome": "no_data", "quote": found, "asks_details": True})
+        # The offer alone is not an answer, and a real exception still stops the suggestion.
+        self.assertIsNone(triage.suggest(rest.split("\n\n")[1]))
+        self.assertIsNone(triage.suggest(found + " However, we still hold your profile."))
+        self.assertIsNone(triage.suggest(found[:-1] + " but we are still checking."))
+
+    def test_automatic_reply_that_points_to_a_form(self):
+        redirect = ("If your query relates to the services we perform for our clients as set out in our Services Privacy Policy: "
+                    "please exercise your rights under GDPR, including your right to access your personal information or opt-out of marketing, "
+                    "via our Your Rights page accessible via our Privacy Policy https://broker.example/privacy")
+        rest = ("\n\nIf your query relates to something else including our website we will respond directly via this email address. "
+                "Please ignore this auto-response in future. Apologies for any inconvenience caused.")
+        answer = triage.suggest(redirect + rest)
+        self.assertEqual((answer["outcome"], answer["asks_details"]), ("action_needed", True))
+        other = "If you want to exercise other rights, please submit your request through our portal."
+        self.assertEqual(triage.suggest("We have received your request. " + other)["outcome"], "acknowledged")
+        self.assertEqual(triage.suggest("We have deleted your data. " + other)["outcome"], "deleted")
+
     def test_original_request_is_ignored(self):
         self.assertIsNone(triage.suggest("Noted.\n\nOn Tue, 23 Dec 2026 at 10:02, A <a@example.org>\nwrote:\n\n> We have deleted your data."))
         self.assertIsNone(triage.suggest("Noted.\n\n-----Original Message-----\nWe have deleted your data."))
@@ -392,7 +420,10 @@ class Upgrade(V080):
         store.initialise()
         self.assertGreater(len(self.before), 7)
         for table, rows in self.before.items():
-            self.assertEqual(self.sql(f"SELECT * FROM {table}"), rows, table)
+            after = self.sql(f"SELECT * FROM {table}")
+            self.assertEqual([new[:len(old)] for new, old in zip(after, rows, strict=True)], rows, table)
+            for new, old in zip(after, rows):  # Columns added later start empty.
+                self.assertEqual(set(new[len(old):]) - {None}, set(), table)
 
     def test_history_has_no_invented_dates(self):
         self.assertEqual(self.sql("SELECT COUNT(*) FROM events WHERE at IS NOT NULL"), [(0,)])
@@ -409,8 +440,9 @@ class Upgrade(V080):
         with store.connect() as db:
             view = automation.overview(db)
         # Cognism replied, Experian is waiting, Databroker is uncertain, 192.com needs a click, one is done. The draft and test do not count.
-        self.assertEqual((view["total"], view["sent"], view["completed"], view["progress"], len(view["needs"])), (5, 1, 1, 1, 3))
-        self.assertIn("3 things need you", self.request())
+        self.assertEqual((view["total"], view["sent"], view["completed"], view["progress"], len(view["needs"])), (5, 1, 1, 1, 4))
+        self.assertEqual(view["needs"][0]["kind"], "automatic")
+        self.assertIn("4 things need you", self.request())
 
     def test_old_form_case_is_recognised_and_not_offered_again(self):
         self.assertIn("I’ve clicked the link", self.request("broker?id=192-uk"))
@@ -472,8 +504,6 @@ class FirstRun(V080):
         self.assertIn("Your email is connected", page)
         self.assertEqual(self.send.call_args.args[1], "sam@example.org")  # The only email is a test to the user.
         self.assertEqual(self.send.call_args.args[0]["smtp_password"], "abcdefghijklmnop")
-        self.assertIn("Your email is connected", self.request())
-        self.request("setup", do="suggestions", suggest="yes")
         self.assertIn("Start removing my data", self.request())
         self.assertEqual(self.sql("SELECT * FROM cases"), [])
         self.assertEqual(self.send.call_count, 1)
@@ -1001,11 +1031,263 @@ class LateReplies(FirstRun):
             with store.connect() as db:
                 self.assertEqual(store.read_profile(db), profile)
 
+    def reply_from(self, sender, n="5"):
+        ref = self.sql("SELECT message_id FROM deliveries")[0][0].strip("<>")
+        FakeMailbox.messages[n] = message(int(n), "Noted.", ref=ref)
+        kept = [line for line in FakeMailbox.messages[n]["headers"].splitlines() if line and not line.startswith(("From:", "Date:"))]
+        FakeMailbox.messages[n]["headers"] = "\r\n".join([*kept, *sender]) + "\r\n\r\n"
+        self.request(do="check_replies")
+        return self.request("broker?id=cognism-uk")
+
+    def test_the_matched_email_is_described(self):
+        self.start(3, "cognism-uk")
+        page = self.reply_from(['From: "Privacy <b>Desk</b>" <help@tickets.example>', "Date: Thu, 24 Dec 2026 10:00:00 +0000"])
+        self.assertIn("help@tickets.example", page)
+        self.assertNotIn("<b>Desk</b>", page)
+        self.assertNotIn("delivery failure", page)
+        self.assertEqual(self.sql("SELECT received FROM replies"), [("2026-12-24T10:00:00+00:00",)])
+        # A reply found by an older version gets its sender at the next check, without a second event.
+        self.sql("UPDATE replies SET sender = NULL, received = NULL")
+        self.assertIn("hasn’t recorded who sent this", self.request("broker?id=cognism-uk"))
+        self.request(do="check_replies")
+        self.assertIn("help@tickets.example", self.request("broker?id=cognism-uk"))
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM events WHERE kind = 'reply'"), [(1,)])
+
+    def test_a_broker_that_now_needs_a_form_gets_no_more_email(self):
+        case_id = self.start(30, "cognism-uk")["cognism-uk"]
+        self.approve_reminders(case_id)
+        form = {key: value for key, value in directory.BROKERS["cognism-uk"].items() if key not in ("email", "email_template")}
+        with mock.patch.dict(directory.BROKERS, {"cognism-uk": {**form, "guidance": "Pick the objection form.", "form_fields": "Your name."}}):
+            automation.drain_one()
+            self.assertEqual(self.late(), {"cognism-uk": "check"})
+            self.request(case=case_id, outcome="action_needed")
+            self.assertIn("Pick the objection form.", self.request("broker?id=cognism-uk"))
+            self.request(case=case_id, step="replied")
+            self.assertEqual((self.status("cognism-uk"), self.late()), ("Sent", {}))
+            self.add_extra()
+            self.assertIn("Nothing new to share", self.request("more"))
+        self.send.assert_not_called()
+
+    def test_delivery_failures_and_broken_headers(self):
+        self.start(3, "cognism-uk")
+        self.assertIn("This may be a delivery failure", self.reply_from(["From: Mail Delivery Subsystem <mailer-daemon@mail.example>", "Date: nonsense"]))
+        self.assertIn("Record", self.request())
+        self.reply_from(["From: \"<@[", "Date: Mon, 99 Foo 0000 99:99:99 +9999"], "6")
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM replies"), [(2,)])
+
     def test_an_acknowledgement_does_not_restart_the_wait(self):
         case_id = self.start(30, "cognism-uk")["cognism-uk"]
         self.request(case=case_id, outcome="acknowledged")
         self.assertEqual(self.late(), {"cognism-uk": "remind"})
 
+
+class Automatic(LateReplies):
+    """After setup, Shutline does everything it can without another click."""
+
+    def begin(self, days=0, *broker_ids, forms=()):
+        self.request("setup", do="save_details", **self.DETAILS)
+        self.request("setup", do="connect", provider="gmail", provider_email="sam@example.org", provider_password="abcd efgh ijkl mnop")
+        self.assertIn('name="automatic" value="yes" checked', self.request("setup"))
+        self.approve(*(broker_ids or ["cognism-uk"]), path="setup", form=list(forms), automatic="yes")
+        self.send.reset_mock()
+        automation.drain_one()
+        self.age(days)
+        self.looked()
+        return self.sql("SELECT id FROM cases WHERE broker_id = 'cognism-uk'")[0][0]
+
+    def reply(self, n, text, sender="help@cognism.example", subject="Re: request"):
+        ref = self.sql("SELECT message_id FROM deliveries")[0][0].strip("<>")
+        FakeMailbox.messages[str(n)] = {**message(n, text, ref=ref), "headers":
+            f"Message-ID: <m{n}@x>\r\nIn-Reply-To: <{ref}>\r\nSubject: {subject}\r\nFrom: {sender}\r\n\r\n"}
+
+    def check(self):
+        mail.check_replies()
+        automation.drain_one()
+
+    def test_from_setup_to_outcome_without_a_click(self):
+        self.begin()
+        self.assertEqual(self.send.call_count, 1)
+        self.assertIn("Nothing needed from you", self.request())
+        self.reply(5, "We have received your request.")
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "Sent")
+        self.assertIn("Nothing needed from you", self.request())
+        self.reply(6, "We have deleted your data.")
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "Deleted")
+        page = self.request("broker?id=cognism-uk")
+        self.assertIn("What Shutline understood", page)
+        self.assertIn("We have deleted your data.", page)
+        self.assertEqual(self.send.call_count, 1)
+
+    def test_undo_restores_the_request_and_asks(self):
+        self.begin()
+        self.reply(5, "We have deleted your data.")
+        self.check()
+        reply_id = self.sql("SELECT rowid FROM replies")[0][0]
+        self.assertIn("Tell us what they said", self.request(undo=reply_id))
+        self.check()  # It is not applied again.
+        self.assertEqual(self.status("cognism-uk"), "Sent")
+        self.assertIn("Record the reply", self.request())
+        self.request(undo=reply_id)
+        self.assertEqual(self.status("cognism-uk"), "Sent")
+
+    def test_replies_found_together_are_taken_in_order(self):
+        self.begin()
+        self.reply(5, "We have received your request.")
+        self.reply(6, "We do not hold any data about you.")
+        self.reply(7, "We have received your request.")
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "No data held")
+        self.assertIn("Nothing needed from you", self.request())
+
+    def test_only_what_it_cannot_do_reaches_the_user(self):
+        self.begin()
+        self.reply(5, "Please complete our form so that we can process your request.")
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "Action needed")
+        self.assertIn("Cognism needs something from you", self.request())
+        case_id = self.sql("SELECT case_id FROM replies")[0][0]
+        self.request(case=case_id, step="replied")
+        self.reply(6, "Hello there.")
+        self.check()
+        self.assertIn("Record the reply", self.request())
+
+    def test_delivery_failure_becomes_a_form_task_and_a_delay_does_not(self):
+        self.begin()
+        daemon = "Mail Delivery Subsystem <mailer-daemon@mail.example>"
+        self.reply(5, "We will keep trying.", daemon, "Delivery Status Notification (Delay)")
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "Sent")
+        self.reply(6, "Your request has been rejected.", daemon, "Undelivered Mail Returned to Sender")
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "Action needed")
+        self.assertIn("didn’t reach Cognism", self.request())
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+
+    def test_reminder_goes_out_once(self):
+        case_id = self.begin(30)
+        automation.drain_one()
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 2)
+        self.assertTrue(self.send.call_args.args[2].startswith("Re: "))
+        self.age(14)
+        self.looked()
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 2)
+        self.assertEqual(self.late(), {"cognism-uk": "check"})
+        self.assertIn("No answer from Cognism yet", self.request())
+        self.assertTrue(case_id)
+
+    def test_pause_and_stopping_a_reminder(self):
+        case_id = self.begin(30)
+        self.request(do="pause")
+        automation.drain_one()
+        self.assertEqual(self.sql("SELECT state FROM reminders"), [("queued",)])
+        self.request(case=case_id, step="cancel_reminder")
+        self.request(do="resume")
+        automation.drain_one()
+        self.assertEqual((self.send.call_count, self.sql("SELECT * FROM reminders")), (1, []))
+
+    def test_uncertain_automatic_reminder_is_not_repeated(self):
+        self.begin(30)
+        self.send.side_effect = TimeoutError
+        automation.drain_one()
+        self.send.side_effect = None
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 2)
+
+    def test_new_details_go_to_open_requests_only(self):
+        case_id = self.begin()
+        self.assertIn("details are saved", self.add_extra())
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 2)
+        self.assertIn("Other email: old@example.test", self.send.call_args.args[3])
+        self.request(case=case_id, outcome="deleted")
+        self.add_extra(**{**self.EXTRA, "other_names": "Former Name"})
+        automation.drain_one()
+        self.assertEqual((self.send.call_count, self.status("cognism-uk")), (2, "Deleted"))
+        self.assertIn("Nothing needed from you", self.request())
+
+    def test_new_brokers_are_contacted_but_left_out_ones_are_not(self):
+        self.begin()
+        new = {**directory.BROKERS["cognism-uk"], "id": "new-uk", "name": "New Broker", "email": "privacy@new.example"}
+        with mock.patch.dict(directory.BROKERS, {"new-uk": new}):
+            automation.drain_one()
+            automation.drain_one()
+            self.assertEqual([call.args[1] for call in self.send.call_args_list], ["privacy@cognism.com", "privacy@new.example"])
+        self.assertEqual({row[0] for row in self.sql("SELECT broker_id FROM cases")}, {"cognism-uk", "new-uk"})
+        self.assertIn("Shutline will contact them", self.request(restore="databroker-uk"))
+        automation.drain_one()
+        self.assertEqual(self.status("databroker-uk"), "Sent")
+
+    def test_changed_details_before_sending_use_the_new_ones(self):
+        self.begin()
+        self.request(restore="databroker-uk")
+        self.request(do="pause")
+        automation.drain_one()
+        self.request("settings", do="save_details", **{**self.DETAILS, "last_name": "Changed"})
+        self.request(do="resume")
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 2)
+        self.assertIn("Name: Sam Changed", self.send.call_args.args[3])
+
+    def test_a_form_becomes_an_email_only_if_untouched(self):
+        self.begin(0, "cognism-uk", forms=["192-uk"])
+        page = self.request("broker?id=192-uk")
+        self.assertIn('data-copy="Sam Test"', page)
+        self.assertIn('data-copy="sam@example.org"', page)
+        accepts = {**directory.BROKERS["192-uk"], "email": "privacy@192.example", "email_template": directory.BROKERS["cognism-uk"]["email_template"]}
+        case_id = self.sql("SELECT id FROM cases WHERE broker_id = '192-uk'")[0][0]
+        self.request(case=case_id, step="form_sent")
+        self.request(case=case_id, outcome="action_needed")
+        with mock.patch.dict(directory.BROKERS, {"192-uk": accepts}):
+            automation.drain_one()
+            self.assertEqual((self.send.call_count, self.status("192-uk")), (1, "Action needed"))
+            self.sql("DELETE FROM events WHERE case_id = ? AND kind != 'form_added'", case_id)
+            automation.drain_one()
+            automation.drain_one()
+            self.assertEqual((self.send.call_count, self.send.call_args.args[1]), (2, "privacy@192.example"))
+            self.assertEqual(self.sql("SELECT id, status FROM cases WHERE broker_id = '192-uk'"), [(case_id, "Sent")])
+
+    def test_a_form_that_becomes_an_email_needs_approval_when_asking_first(self):
+        self.finish_setup("cognism-uk", forms=["192-uk"])
+        accepts = {**directory.BROKERS["192-uk"], "email": "privacy@192.example", "email_template": directory.BROKERS["cognism-uk"]["email_template"]}
+        with mock.patch.dict(directory.BROKERS, {"192-uk": accepts}):
+            automation.drain_one()
+            automation.drain_one()
+            self.assertEqual(self.send.call_count, 1)
+            self.assertIn("Approve 1 message", self.request())
+
+    def test_unticked_setup_asks_first(self):
+        self.request("setup", do="save_details", **self.DETAILS)
+        self.request("setup", do="connect", provider="gmail", provider_email="sam@example.org", provider_password="abcd efgh ijkl mnop")
+        self.approve("cognism-uk", path="setup")
+        automation.drain_one()
+        self.reply(5, "We have deleted your data.")
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "Sent")
+        self.assertIn("Check the reply", self.request())
+
+    def test_an_update_asks_once_and_changes_nothing_by_itself(self):
+        self.start(30, "cognism-uk")
+        self.sql("DELETE FROM app_state WHERE key = 'automatic'")
+        automation.drain_one()
+        self.send.assert_not_called()
+        self.assertIn("Let Shutline do the rest?", self.request())
+        self.assertIn("What it does by itself", self.request("automatic"))
+        self.request(suggest="yes")
+        self.assertNotIn("Let Shutline do the rest?", self.request())
+        automation.drain_one()
+        self.send.assert_not_called()
+        self.request("settings", do="suggestions", suggest="auto")
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+
+
+for _name in [name for name in dir(LateReplies) if name.startswith("test_") and name not in vars(Automatic)]:
+    setattr(Automatic, _name, None)
 
 # Only the late-reply tests should run here, not the inherited first-run ones.
 for _name in [name for name in dir(FirstRun) if name.startswith("test_") and name not in vars(LateReplies)]:
