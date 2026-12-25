@@ -6,6 +6,7 @@ import pwd
 import secrets
 import threading
 from collections import Counter
+from datetime import date
 from email.errors import HeaderParseError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -126,7 +127,7 @@ class Handler(BaseHTTPRequestHandler):
         if name in ASSETS:
             self.reply(Path(__file__).with_name(name).read_bytes(), ASSETS[name], cache="no-cache")
             return
-        views = {"": self.home, "brokers": self.brokers, "broker": self.broker, "approve": self.approve,
+        views = {"": self.home, "brokers": self.brokers, "broker": self.broker, "approve": self.approve, "reminders": self.reminders, "more": self.more,
                  "settings": self.settings, "email": self.email, "advanced": self.advanced}
         with store.connect() as db:
             if name == "version":
@@ -153,7 +154,8 @@ class Handler(BaseHTTPRequestHandler):
         return "-".join(str(value) for value in (
             db.execute("SELECT COALESCE(MAX(id), 0) FROM events").fetchone()[0],
             db.execute("SELECT COUNT(*) FROM replies WHERE triage_state IN ('pending', 'unclear')").fetchone()[0],
-            (store.get_state(db, "mail_problem") or {}).get("kind", ""), store.get_state(db, "reply_problem", "")))
+            (store.get_state(db, "mail_problem") or {}).get("kind", ""), store.get_state(db, "reply_problem", ""),
+            date.today().isoformat()))
 
     @staticmethod
     def attempt(db):
@@ -220,6 +222,12 @@ class Handler(BaseHTTPRequestHandler):
     def approve(self, db, query):
         return pages.approve_page(self.pending(db), store.read_profile(db), store.smtp_options(db), len(automation.load_cases(db)), query)
 
+    def reminders(self, db, query):
+        return pages.reminders_page([case for case in automation.load_cases(db) if case["late"] == "remind"], query)
+
+    def more(self, db, query):
+        return pages.more_page([case for case in automation.load_cases(db) if case["addition"]], query)
+
     def settings(self, db, query):
         skipped = sum(directory.BROKERS.get(row[0]) is not None for row in db.execute("SELECT broker_id FROM skipped_brokers"))
         return pages.settings_page(
@@ -245,7 +253,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorised():
             return
         source = urlsplit(self.path).path.rsplit("/", 1)[-1]
-        source = source if source in ("setup", "approve", "settings", "email", "advanced") else ""
+        source = source if source in ("setup", "approve", "reminders", "more", "settings", "email", "advanced") else ""
         fields = {}
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -276,8 +284,9 @@ class Handler(BaseHTTPRequestHandler):
             automation.record_outcome(int(fields["case"][0]), fields["outcome"][0])
             return self.case_page(int(fields["case"][0]), "outcome")
         if "step" in fields:
-            automation.finish_task(int(fields["case"][0]), fields["step"][0])
-            return self.case_page(int(fields["case"][0]), "outcome")
+            step = fields["step"][0]
+            automation.finish_task(int(fields["case"][0]), step)
+            return self.case_page(int(fields["case"][0]), {"wait": "waiting", "cancel_reminder": "reminder_cancelled", "cancel_addition": "cancel_addition"}.get(step, "outcome"))
         if "cancel_queued" in fields:
             automation.cancel_queued(int(fields["cancel_queued"][0]))
             return "?ok=cancelled"
@@ -288,7 +297,7 @@ class Handler(BaseHTTPRequestHandler):
             automation.set_case_status(int(fields["id"][0]), fields["status"][0])
             return "advanced?ok=outcome"
         actions = {
-            "save_details": self.save_details, "connect": self.connect_account, "suggestions": self.suggestions, "approve": self.approve_messages,
+            "save_details": self.save_details, "connect": self.connect_account, "suggestions": self.suggestions, "approve": self.approve_messages, "remind": self.remind, "more": self.add_details,
             "pause": self.pause, "resume": self.resume, "check_replies": self.check_replies, "test_connection": self.test_connection,
             "save_smtp": self.save_smtp, "save_imap": self.save_imap, "disconnect": self.disconnect, "clear_details": self.clear_details,
             "add_case": self.add_case, "reply_test": self.reply_test, "send_case": self.send_case,
@@ -314,10 +323,16 @@ class Handler(BaseHTTPRequestHandler):
                 store.set_state(db, "setup", step)
 
     def save_details(self, source, fields):
-        automation.save_details(fields)
+        try:
+            automation.save_details(fields)
+        except (HeaderParseError, KeyError, ValueError, IndexError):
+            return source + "?error=details"
         if source == "setup":
             self.reach("email")
             return "setup"
+        with store.connect() as db:
+            if any(case["addition"] for case in automation.load_cases(db)):
+                return "more?ok=saved_more"
         return "settings?ok=saved"
 
     def connect_account(self, source, fields):
@@ -352,6 +367,14 @@ class Handler(BaseHTTPRequestHandler):
             with store.connect(write=True) as db:
                 store.set_state(db, "setup", "done")
         return "?ok=" + (("started" if source == "setup" else "approved") if queued else "choices")
+
+    def add_details(self, _source, fields):
+        queued = automation.add_details(fields.get("more", []), fields.get("shown", []))
+        return "?ok=" + ("added_details" if queued else "choices")
+
+    def remind(self, _source, fields):
+        queued = automation.remind(fields.get("remind", []), fields.get("shown", []))
+        return "?ok=" + ("reminded" if queued else "waiting")
 
     def pause(self, source, _fields):
         automation.set_paused(True)

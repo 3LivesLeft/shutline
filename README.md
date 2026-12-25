@@ -18,7 +18,7 @@ Copy the inner `shutline` directory to your local Home Assistant apps directory 
 
 Open Shutline and follow the three steps. You can stop and carry on later.
 
-1. **Your details:** name, email and country.
+1. **Your details:** name, email and country. You can also add other email addresses, phone numbers, names and postal addresses.
 2. **Connect your email:** choose Gmail, iCloud Mail, Yahoo Mail, Fastmail or another provider, then paste an app password. Shutline sends a test to your own inbox and checks that it can look for replies. Outlook.com and Hotmail need a sign-in method that Shutline doesn't support.
 3. **Review and start:** see each broker, why it is listed and what it will receive. Read the exact message or untick anyone, then choose **Start removing my data**.
 
@@ -28,6 +28,8 @@ Open Shutline and follow the three steps. You can stop and carry on later.
 - **Never sends twice.** If your provider stops responding halfway through, Shutline asks you to check your Sent folder. It does not try again.
 - **Waits when it should.** **Pause** holds every unsent email. If your provider rejects the password, emails wait until you reconnect.
 - **Checks for replies every 15 minutes.** The mailbox is opened read-only. Replies are matched to the requests Shutline sent.
+- **Handles details you add later.** Add them in **Settings → My details**. Shutline offers to send them to brokers you've already emailed, in the same thread. You approve each message, and the same detail is never sent to a broker twice.
+- **Notices late answers.** After 30 days without an answer, Shutline suggests a reminder in the same email thread. You see the exact text and approve it. Each request gets one reminder at most. Two weeks later you can keep waiting, use the official page or stop waiting.
 - **Leaves personal steps to you.** Forms, ID checks and confirmation links appear under **Needs you** with the official link.
 
 Being in the directory doesn't mean a broker holds your data.

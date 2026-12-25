@@ -53,7 +53,7 @@ MAIL_PROVIDERS = {
 }
 REPLY_LOCK = threading.Lock()
 REPLY_HEADERS = "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID IN-REPLY-TO REFERENCES SUBJECT)])"
-OPEN_STATUSES = ("Sent", "Action needed", "Awaiting email confirmation", "Confirmation link failed")
+OPEN_STATUSES = ("Sent", "Action needed", "Awaiting email confirmation", "Confirmation link failed", "No reply")
 
 
 class NotSent(Exception):
@@ -71,7 +71,7 @@ def _kind(code, final):
     return "later" if 400 <= code < 500 else final
 
 
-def send_email(options, recipient, subject, body, message_id=None):
+def send_email(options, recipient, subject, body, message_id=None, reply_to=None):
     """Send one message. NotSent means it was not accepted. Any other error leaves delivery uncertain."""
     if not store.can_send(options):
         raise NotSent("auth")
@@ -83,6 +83,8 @@ def send_email(options, recipient, subject, body, message_id=None):
     message["From"], message["To"], message["Subject"] = sender, recipient, subject
     if message_id:
         message["Message-ID"] = message_id
+    if reply_to:
+        message["In-Reply-To"] = message["References"] = reply_to
     message.set_content(body)
     context = ssl.create_default_context()
     connection = None
@@ -247,12 +249,21 @@ def fetch_reply_text(mailbox, uid):
     return "\n\n".join(texts)
 
 
-def suggest_outcomes(mailbox, matched):
+def without_own_words(text, sent):
+    """Drop sentences from the user's own message, which some mail apps copy into a reply without marking them."""
+    for sentence in {part.strip() for part in re.split(r"(?<=[.?!])\s|\n", sent)}:
+        words = sentence.split()
+        if len(words) > 3:
+            text = re.sub(r"[\s>]+".join(map(re.escape, words)), " ", text, flags=re.I)
+    return text
+
+
+def suggest_outcomes(mailbox, matched, sent=None):
     """Return review suggestions. The reply text is dropped as soon as it is classified."""
     results = []
     for case_id, key, uid in matched[-20:]:
         try:
-            suggestion = triage.suggest(fetch_reply_text(mailbox, uid) or "")
+            suggestion = triage.suggest(without_own_words(fetch_reply_text(mailbox, uid) or "", (sent or {}).get(case_id, "")))
         except (imaplib.IMAP4.abort, OSError):
             break  # The connection is gone. Unread replies are tried again on the next check.
         except (imaplib.IMAP4.error, ValueError, IndexError, TypeError, AttributeError):
@@ -308,9 +319,15 @@ def sync_replies(check_connection=False):
         with store.connect() as db:
             settings = store.mailbox_settings(db)
             known = dict(db.execute(
-                "SELECT message_id, case_id FROM deliveries WHERE message_id IS NOT NULL AND state = 'accepted'"
+                """SELECT message_id, case_id FROM deliveries WHERE message_id IS NOT NULL AND state = 'accepted'
+                   UNION SELECT message_id, case_id FROM reminders WHERE message_id IS NOT NULL AND state IN ('accepted', 'review')
+                   UNION SELECT message_id, case_id FROM additions WHERE message_id IS NOT NULL AND state IN ('accepted', 'review')"""
             ))
             use_triage = store.triage_enabled(db)
+            sent = {}
+            for case_id, body in db.execute("""SELECT case_id, body FROM approvals UNION ALL SELECT case_id, body FROM reminders
+                    UNION ALL SELECT case_id, body FROM additions WHERE state != 'skipped'"""):
+                sent[case_id] = sent.get(case_id, "") + "\n" + body
             settled = set(db.execute("SELECT case_id, message_key FROM replies WHERE triage_state IS NOT NULL"))
             still_open = {row[0] for row in db.execute(
                 f"SELECT id FROM cases WHERE status IN ({','.join('?' * len(OPEN_STATUSES))})", OPEN_STATUSES
@@ -325,7 +342,7 @@ def sync_replies(check_connection=False):
             if use_triage:
                 suggestions = suggest_outcomes(mailbox, [
                     (*reply, uid) for reply, uid in uids.items() if reply not in settled and reply[0] in still_open
-                ])
+                ], sent)
         new = 0
         with store.connect(write=True) as db:
             for reply in found:

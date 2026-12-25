@@ -1,6 +1,7 @@
 """SQLite storage: schema, upgrades, saved details, app state and the event history."""
 
 import json
+import re
 import sqlite3
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
@@ -9,6 +10,8 @@ from pathlib import Path
 
 DATA = Path("/data/shutline")
 PROFILE_FIELDS = ("first_name", "last_name", "email", "region")
+EXTRA_FIELDS = ("other_emails", "phones", "other_names", "addresses")  # Optional, one per line.
+EXTRA_LIMIT = 10
 DONE = ("Deleted", "Suppressed", "No data held")
 # Settings from the Home Assistant app configuration, used until an account is saved in the app.
 SMTP_OPTIONS = {}
@@ -73,7 +76,31 @@ def save_profile(db, fields):
     if len(region) != 2 or not region.isascii() or not region.isalpha():
         raise ValueError
     profile["region"] = region
+    for key in EXTRA_FIELDS:
+        values = _extra_values(key, fields.get(key, [""])[0], profile)
+        if values:
+            profile[key] = values
     db.execute("INSERT OR REPLACE INTO profile (id, details) VALUES (1, ?)", (json.dumps(profile),))
+
+
+def _extra_values(key, text, profile):
+    values = {}
+    for line in text.splitlines():
+        value = " ".join(line.split())
+        if not value:
+            continue
+        if len(value) > 200 or not value.isprintable():
+            raise ValueError
+        if key == "other_emails":
+            value = address(value)
+            if value.lower() == profile["email"].lower():
+                continue
+        elif key == "phones" and not re.fullmatch(r"[+0-9 ().-]{5,30}", value):
+            raise ValueError
+        values.setdefault(value.lower(), value)
+    if len(values) > EXTRA_LIMIT:
+        raise ValueError
+    return list(values.values())
 
 
 def smtp_options(db):
@@ -115,6 +142,13 @@ def initialise():
                at TEXT, detail TEXT)""",
             """CREATE TABLE IF NOT EXISTS approvals (case_id INTEGER PRIMARY KEY, sender TEXT NOT NULL,
                recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, approved_at TEXT)""",
+            # One row per request, so a second reminder is never sent.
+            """CREATE TABLE IF NOT EXISTS reminders (case_id INTEGER PRIMARY KEY, state TEXT NOT NULL, sender TEXT NOT NULL,
+               recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, approved_at TEXT NOT NULL, message_id TEXT)""",
+            # Details added after a request was sent. A row stays, so the same detail is never sent twice.
+            """CREATE TABLE IF NOT EXISTS additions (id INTEGER PRIMARY KEY, case_id INTEGER NOT NULL, state TEXT NOT NULL,
+               sender TEXT NOT NULL, recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL,
+               approved_at TEXT NOT NULL, message_id TEXT)""",
             "CREATE TABLE IF NOT EXISTS skipped_brokers (broker_id TEXT PRIMARY KEY)",
             "CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
         ):

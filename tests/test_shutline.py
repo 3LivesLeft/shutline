@@ -12,7 +12,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -677,7 +677,7 @@ class FirstRun(V080):
         self.request(case=case_id, step="link_failed")
         self.assertEqual(self.status("192-uk"), "Confirmation link failed")
         self.request(case=case_id, step="confirmed")
-        self.assertIn("Have they replied?", self.request("broker?id=192-uk"))
+        self.assertIn("Have they answered?", self.request("broker?id=192-uk"))
         self.request(case=case_id, outcome="deleted")
         self.assertEqual(self.status("192-uk"), "Deleted")
 
@@ -726,6 +726,290 @@ class FirstRun(V080):
             page = self.request()
             self.assertIn("1 thing needs you", page)
             self.assertIn("4 forms to fill in", page)
+
+
+class LateReplies(FirstRun):
+    """Inherits the first-run setup, with requests that were sent some time ago."""
+
+    def start(self, days, *broker_ids, forms=()):
+        self.finish_setup(*broker_ids, forms=forms)
+        for _ in broker_ids:
+            automation.drain_one()
+        self.age(days)
+        self.looked()
+        self.send.reset_mock()
+        return {broker: case for broker, case in self.sql("SELECT broker_id, id FROM cases")}
+
+    def looked(self, ago=0):
+        with store.connect(write=True) as db:
+            store.set_state(db, "reply_checked", self.past(ago))
+
+    @staticmethod
+    def past(days):
+        return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+
+    def age(self, days):
+        """Pretend that everything so far happened earlier."""
+        for table, column, key in (("events", "at", "id"), ("reminders", "approved_at", "case_id")):
+            for row_id, at in self.sql(f"SELECT {key}, {column} FROM {table}"):
+                moved = (datetime.fromisoformat(at) - timedelta(days=days)).isoformat(timespec="seconds")
+                self.sql(f"UPDATE {table} SET {column} = ? WHERE {key} = ?", moved, row_id)
+
+    def late(self):
+        with store.connect() as db:
+            return {case["broker"]["id"]: case["late"] for case in automation.load_cases(db) if case["late"]}
+
+    def approve_reminders(self, *case_ids):
+        page = self.request("reminders")
+        keys = dict(re.findall(r'name="remind" value="((\d+):[0-9a-f]{64})"', page))
+        chosen = [key for key, case_id in keys.items() if int(case_id) in case_ids]
+        return self.request("reminders", do="remind", remind=chosen, shown=re.findall(r'name="shown" value="(\d+)"', page))
+
+    def test_nothing_is_late_before_30_days(self):
+        self.start(29, "cognism-uk")
+        self.assertEqual(self.late(), {})
+        self.assertIn("Nothing needed from you", self.request())
+
+    def test_reminder_needs_approval_and_stays_in_the_thread(self):
+        case_id = self.start(30, "cognism-uk")["cognism-uk"]
+        self.assertIn("No answer from Cognism yet", self.request())
+        automation.drain_one()
+        self.send.assert_not_called()
+        page = self.request("reminders")
+        self.assertIn("have not seen a final answer", page)
+        self.assertIn("reminders will be sent", self.approve_reminders(case_id))
+        original = self.sql("SELECT sender, recipient, subject, body FROM approvals")[0]
+        automation.drain_one()
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+        _, recipient, subject, body, _ = self.send.call_args.args
+        self.assertEqual((recipient, subject), (original[1], "Re: " + original[2]))
+        self.assertTrue(body.endswith(original[3]))
+        self.assertEqual(self.send.call_args.kwargs["reply_to"], self.sql("SELECT message_id FROM deliveries")[0][0])
+        self.assertEqual(self.status("cognism-uk"), "Sent")
+        self.assertEqual(self.late(), {})
+        self.assertIn("Reminder sent", self.request("broker?id=cognism-uk"))
+
+    def test_only_one_reminder_then_the_user_decides(self):
+        case_id = self.start(30, "cognism-uk")["cognism-uk"]
+        self.approve_reminders(case_id)
+        automation.drain_one()
+        self.age(13)
+        self.looked()
+        self.assertEqual(self.late(), {})
+        self.age(1)
+        self.looked()
+        self.assertEqual(self.late(), {"cognism-uk": "check"})
+        page = self.request("broker?id=cognism-uk")
+        self.assertNotIn("Send this reminder", page)
+        self.assertIn("Stop waiting", page)
+        self.request(case=case_id, step="wait")
+        self.assertEqual(self.late(), {})
+        self.age(14)
+        self.looked()
+        self.assertEqual(self.late(), {"cognism-uk": "check"})
+        self.request(case=case_id, step="stop_waiting")
+        self.assertEqual((self.status("cognism-uk"), self.late()), ("No reply", {}))
+        self.assertIn("Stopped waiting", self.request())
+        # An answer that arrives after that is still shown.
+        FakeMailbox.messages["5"] = message(5, "We have deleted your data.", ref=self.sql("SELECT message_id FROM reminders")[0][0].strip("<>"))
+        self.request(do="check_replies")
+        self.assertIn("Yes, mark as deleted", self.request("broker?id=cognism-uk"))
+        self.request(triage_accept=self.sql("SELECT rowid FROM replies")[0][0])
+        self.assertEqual(self.status("cognism-uk"), "Deleted")
+
+    def test_unticked_brokers_get_two_more_weeks(self):
+        cases = self.start(31, "cognism-uk", "databroker-uk")
+        self.assertIn("No answer from 2 brokers yet", self.request())
+        self.approve_reminders(cases["cognism-uk"])
+        self.assertEqual(self.sql("SELECT case_id FROM reminders"), [(cases["cognism-uk"],)])
+        self.assertEqual(self.late(), {})
+
+    def test_pause_reply_and_changed_details_stop_a_reminder(self):
+        case_id = self.start(30, "cognism-uk")["cognism-uk"]
+        self.approve_reminders(case_id)
+        self.request(do="pause")
+        automation.drain_one()
+        self.send.assert_not_called()
+        self.request("settings", do="save_details", **{**self.DETAILS, "last_name": "Changed"})
+        self.request(do="resume")
+        automation.drain_one()
+        self.send.assert_not_called()
+        self.assertEqual(self.late(), {"cognism-uk": "remind"})
+        self.approve_reminders(case_id)
+        self.sql("INSERT INTO replies (case_id, message_key, subject) VALUES (?, 'x', 'Re')", case_id)
+        automation.drain_one()
+        self.send.assert_not_called()
+        self.assertEqual(self.sql("SELECT * FROM reminders"), [])
+
+    def test_cancelled_and_changed_reminders_ask_again(self):
+        case_id = self.start(30, "cognism-uk")["cognism-uk"]
+        self.approve_reminders(case_id)
+        self.request(case=case_id, step="cancel_reminder")
+        automation.drain_one()
+        self.send.assert_not_called()
+        self.assertIn("The messages changed", self.request("reminders", do="remind", remind=f"{case_id}:{'0' * 64}"))
+        self.approve_reminders(case_id)
+        with mock.patch.dict(directory.BROKERS, {"cognism-uk": {**directory.BROKERS["cognism-uk"], "email": "new@cognism.example"}}):
+            automation.drain_one()
+        self.send.assert_not_called()
+
+    def test_uncertain_reminder_is_never_sent_again(self):
+        case_id = self.start(30, "cognism-uk")["cognism-uk"]
+        self.approve_reminders(case_id)
+        self.send.side_effect = TimeoutError
+        automation.drain_one()
+        self.send.side_effect = None
+        automation.drain_one()
+        self.age(40)
+        self.looked()
+        self.assertEqual(self.late(), {"cognism-uk": "check"})
+        self.approve_reminders(case_id)
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+
+    def test_rejected_password_keeps_the_reminder(self):
+        case_id = self.start(30, "cognism-uk")["cognism-uk"]
+        self.approve_reminders(case_id)
+        self.send.side_effect = mail.NotSent("auth")
+        automation.drain_one()
+        self.assertEqual(self.sql("SELECT state FROM reminders"), [("queued",)])
+        self.assertIn("Reconnect your email", self.request())
+
+    def test_late_form_offers_no_email(self):
+        case_id = self.start(0, "cognism-uk", forms=["192-uk"])["192-uk"]
+        self.request(case=case_id, step="form_sent")
+        self.request(case=case_id, step="confirmed")
+        self.age(30)
+        self.assertEqual(self.late()["192-uk"], "check")
+        self.assertIn("can’t see replies to a form", self.request("broker?id=192-uk"))
+        self.assertIn("No answer from 192.com yet", self.request())
+
+    def test_not_called_late_without_a_recent_check_or_a_date(self):
+        self.start(30, "cognism-uk")
+        self.looked(3)
+        self.assertEqual(self.late(), {})
+        self.looked()
+        self.sql("UPDATE events SET at = NULL")
+        self.assertEqual(self.late(), {})
+        self.assertIn("doesn’t know when this was sent", self.request("broker?id=cognism-uk"))
+
+    def test_upgrade_from_0_9_keeps_requests_and_finds_late_ones(self):
+        self.start(30, "cognism-uk")
+        before = self.sql("SELECT * FROM cases")
+        self.sql("DROP TABLE reminders")
+        store.initialise()
+        self.assertEqual(self.sql("SELECT * FROM cases"), before)
+        self.assertEqual(self.late(), {"cognism-uk": "remind"})
+
+    def test_own_words_in_a_reply_are_ignored(self):
+        case_id = self.start(30, "cognism-uk")["cognism-uk"]
+        self.approve_reminders(case_id)
+        automation.drain_one()
+        ref = self.sql("SELECT message_id FROM reminders")[0][0].strip("<>")
+        copied = self.sql("SELECT body FROM reminders")[0][0]
+        FakeMailbox.messages["5"] = message(5, "Hi there.\n\n" + copied, ref=ref)
+        FakeMailbox.messages["6"] = message(6, "We have deleted your data.\n\n" + copied.replace(" the ", "\n the "), ref=ref)
+        self.request(do="check_replies")
+        found = [json.loads(row[0])["outcome"] if row[0] else None for row in self.sql("SELECT suggestion FROM replies ORDER BY rowid")]
+        self.assertEqual(found, [None, "deleted"])
+
+    EXTRA = {"other_emails": "old@example.test\n\n OLD@example.test \nwork@example.test", "phones": "+44 20 7946 0000"}
+
+    def add_extra(self, **extra):
+        return self.request("settings", do="save_details", **{**self.DETAILS, **(extra or self.EXTRA)})
+
+    def approve_more(self, *case_ids):
+        page = self.request("more")
+        keys = dict((case_id, key) for key, case_id in re.findall(r'name="more" value="((\d+):[0-9a-f]{64})"', page))
+        return self.request("more", do="more", more=[keys[str(case_id)] for case_id in case_ids], shown=re.findall(r'name="shown" value="(\d+)"', page))
+
+    def test_new_details_go_out_once_after_approval(self):
+        case_id = self.start(5, "cognism-uk")["cognism-uk"]
+        self.add_extra()
+        with store.connect() as db:
+            self.assertEqual(store.read_profile(db)["other_emails"], ["old@example.test", "work@example.test"])
+        automation.drain_one()
+        self.send.assert_not_called()
+        self.assertIn("about your new details?", self.request())
+        self.assertIn("2 other email addresses and 1 phone number", self.request("more"))
+        self.approve_more(case_id)
+        automation.drain_one()
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+        body = self.send.call_args.args[3]
+        for line in ("Other email: old@example.test", "Other email: work@example.test", "Phone: +44 20 7946 0000"):
+            self.assertIn(line, body)
+        self.assertEqual(self.send.call_args.kwargs["reply_to"], self.sql("SELECT message_id FROM deliveries")[0][0])
+        self.assertIn("Nothing new to share", self.request("more"))
+        # Only the detail they have not had is offered next.
+        self.add_extra(**{**self.EXTRA, "other_names": "Former Name"})
+        with store.connect() as db:
+            body = automation.load_cases(db)[0]["addition"][3]
+        self.assertIn("Other name: Former Name", body)
+        self.assertNotIn("old@example.test", body)
+
+    def test_unticked_or_uncertain_details_are_not_offered_again(self):
+        cases = self.start(5, "cognism-uk", "databroker-uk")
+        self.add_extra()
+        self.approve_more(cases["cognism-uk"])
+        self.send.side_effect = TimeoutError
+        automation.drain_one()
+        self.send.side_effect = None
+        automation.drain_one()
+        self.assertEqual(self.send.call_count, 1)
+        self.assertIn("Nothing new to share", self.request("more"))
+
+    def test_pause_changes_and_stale_pages_stop_new_details(self):
+        case_id = self.start(5, "cognism-uk")["cognism-uk"]
+        self.add_extra()
+        self.assertIn("The messages changed", self.request("more", do="more", more=f"{case_id}:{'0' * 64}"))
+        self.approve_more(case_id)
+        self.request(do="pause")
+        automation.drain_one()
+        self.add_extra(phones="+44 20 7946 0001")
+        self.request(do="resume")
+        automation.drain_one()
+        self.send.assert_not_called()
+        self.assertEqual(self.sql("SELECT * FROM additions"), [])
+
+    def test_new_details_restart_the_wait_and_reopen_a_finished_request(self):
+        case_id = self.start(30, "cognism-uk")["cognism-uk"]
+        self.request(case=case_id, outcome="deleted")
+        self.add_extra()
+        page = self.request("more")
+        self.assertIn("open it again", page)
+        self.assertNotRegex(page, r'name="more"[^>]* checked')
+        self.approve_more(case_id)
+        automation.drain_one()
+        self.assertEqual((self.status("cognism-uk"), self.late()), ("Sent", {}))
+        ref = self.sql("SELECT message_id FROM additions")[0][0].strip("<>")
+        FakeMailbox.messages["5"] = message(5, "We have deleted your data.", ref=ref)
+        self.request(do="check_replies")
+        self.assertIn("Yes, mark as deleted", self.request("broker?id=cognism-uk"))
+
+    def test_extra_details_are_in_first_messages_and_checked(self):
+        self.request("setup", do="save_details", **{**self.DETAILS, **self.EXTRA})
+        with store.connect() as db:
+            profile = store.read_profile(db)
+        body = directory.message(directory.BROKERS["cognism-uk"], profile)[2]
+        self.assertIn("\nOther email: old@example.test\nOther email: work@example.test\nPhone: +44 20 7946 0000\n", body)
+        self.start(0, "cognism-uk")
+        self.add_extra()
+        for bad in ({"other_emails": "not an email"}, {"phones": "call me"}, {"other_names": "\n".join(map(str, range(11)))}):
+            self.assertIn("Check your details", self.add_extra(**bad))
+            with store.connect() as db:
+                self.assertEqual(store.read_profile(db), profile)
+
+    def test_an_acknowledgement_does_not_restart_the_wait(self):
+        case_id = self.start(30, "cognism-uk")["cognism-uk"]
+        self.request(case=case_id, outcome="acknowledged")
+        self.assertEqual(self.late(), {"cognism-uk": "remind"})
+
+
+# Only the late-reply tests should run here, not the inherited first-run ones.
+for _name in [name for name in dir(FirstRun) if name.startswith("test_") and name not in vars(LateReplies)]:
+    setattr(LateReplies, _name, None)
 
 
 class SendResults(unittest.TestCase):
