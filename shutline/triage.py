@@ -136,6 +136,10 @@ ASK = _rx(
     r"\b(?:could|can|would) you (?:please )?(?:provide|send|supply|confirm|verify|tell|reply with|reply to this|let (?:me|us) know)\b",
     r"\bplease (?:sign|return)\b", r"\b(?:log|sign) in to your account and\b",
 )
+# "If your query is about X, please use our form." Only used when the reply says nothing clearer.
+REDIRECT = _rx(
+    r"\bplease (?:exercise your (?:\w+ )?rights?|(?:submit|make|send) your (?:\w+ )?requests?)\b.*\b(?:via|through|using|on) our\b",
+)
 BLOCKING = _rx(
     r"\bbefore we can\b", r"\b(?:cannot|unable to|not able to)\b.*\b(?:until|unless|without)\b",
     r"\b(?:to|so (?:that )?(?:we|i) can) (?:proceed|continue|process|progress|complete|action|verify)\b",
@@ -225,7 +229,7 @@ def suggest(text):
     """Return {outcome, quote, asks_details}, or None when no outcome is clear."""
     if len(text) > MAX_TEXT:
         return None
-    found, asks, blocking, unfinished, optional = {}, [], [], False, False
+    found, asks, blocking, redirects, unfinished, optional = {}, [], [], [], False, False
     for original in sentences(text):
         sentence = _expand(original)
         completed = next((key for key, form in COMPLETED_FORMS.items() if form.fullmatch(sentence)), None)
@@ -245,6 +249,8 @@ def suggest(text):
             found.setdefault("promise", original)
         if RECEIPT.search(sentence):
             found.setdefault("receipt", original)
+        if REDIRECT.search(sentence):
+            redirects.append(original)
         if ASK.search(sentence) and not re.match(r"if\b", sentence, re.I):
             asks.append(original)
             if BLOCKING.search(sentence) or IDENTITY.search(sentence):
@@ -269,6 +275,7 @@ def suggest(text):
         # "We have received your email" is clearer than a promise such as "We'll delete your profile".
         found["acknowledged"] = found.get("receipt") or found["promise"]
         return result("acknowledged")
+    asks = asks or redirects
     return result("action_needed") if asks else None
 
 

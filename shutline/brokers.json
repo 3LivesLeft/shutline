@@ -128,12 +128,11 @@
     ],
     "listing_type": "Advertising data",
     "relevance": "LiveRamp links personal data so that companies can target advertising.",
-    "guidance": "Use the contact or portal that LiveRamp lists for your country.",
-    "route": "https://liveramp.com/privacy/",
-    "source": "https://liveramp.com/privacy/",
+    "guidance": "Under “Objection Request”, choose “As an individual”. LiveRamp recommends this over an erasure request if you want to stop marketing use.",
+    "route": "https://liveramp.com/uk/privacy/your-rights",
+    "source": "https://liveramp.com/uk/privacy/your-rights",
     "checked": "2026-12-25",
-    "email": "ukprivacy@liveramp.com",
-    "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+    "form_fields": "Usually your name and email address. It may also ask for your postal address."
   },
   {
     "id": "liveramp-ar",

@@ -131,6 +131,18 @@ class TriageRules(unittest.TestCase):
         self.assertIsNone(triage.suggest(found + " However, we still hold your profile."))
         self.assertIsNone(triage.suggest(found[:-1] + " but we are still checking."))
 
+    def test_automatic_reply_that_points_to_a_form(self):
+        redirect = ("If your query relates to the services we perform for our clients as set out in our Services Privacy Policy: "
+                    "please exercise your rights under GDPR, including your right to access your personal information or opt-out of marketing, "
+                    "via our Your Rights page accessible via our Privacy Policy https://broker.example/privacy")
+        rest = ("\n\nIf your query relates to something else including our website we will respond directly via this email address. "
+                "Please ignore this auto-response in future. Apologies for any inconvenience caused.")
+        answer = triage.suggest(redirect + rest)
+        self.assertEqual((answer["outcome"], answer["asks_details"]), ("action_needed", True))
+        other = "If you want to exercise other rights, please submit your request through our portal."
+        self.assertEqual(triage.suggest("We have received your request. " + other)["outcome"], "acknowledged")
+        self.assertEqual(triage.suggest("We have deleted your data. " + other)["outcome"], "deleted")
+
     def test_original_request_is_ignored(self):
         self.assertIsNone(triage.suggest("Noted.\n\nOn Tue, 23 Dec 2026 at 10:02, A <a@example.org>\nwrote:\n\n> We have deleted your data."))
         self.assertIsNone(triage.suggest("Noted.\n\n-----Original Message-----\nWe have deleted your data."))
@@ -1041,6 +1053,21 @@ class LateReplies(FirstRun):
         self.request(do="check_replies")
         self.assertIn("help@tickets.example", self.request("broker?id=cognism-uk"))
         self.assertEqual(self.sql("SELECT COUNT(*) FROM events WHERE kind = 'reply'"), [(1,)])
+
+    def test_a_broker_that_now_needs_a_form_gets_no_more_email(self):
+        case_id = self.start(30, "cognism-uk")["cognism-uk"]
+        self.approve_reminders(case_id)
+        form = {key: value for key, value in directory.BROKERS["cognism-uk"].items() if key not in ("email", "email_template")}
+        with mock.patch.dict(directory.BROKERS, {"cognism-uk": {**form, "guidance": "Pick the objection form.", "form_fields": "Your name."}}):
+            automation.drain_one()
+            self.assertEqual(self.late(), {"cognism-uk": "check"})
+            self.request(case=case_id, outcome="action_needed")
+            self.assertIn("Pick the objection form.", self.request("broker?id=cognism-uk"))
+            self.request(case=case_id, step="replied")
+            self.assertEqual((self.status("cognism-uk"), self.late()), ("Sent", {}))
+            self.add_extra()
+            self.assertIn("Nothing new to share", self.request("more"))
+        self.send.assert_not_called()
 
     def test_delivery_failures_and_broken_headers(self):
         self.start(3, "cognism-uk")

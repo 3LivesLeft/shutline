@@ -675,7 +675,8 @@ Look for “{directory.SUBJECT}” in your Sent folder.</p>{step("was_sent", "Ye
             why = "Your email couldn’t be delivered, so use their official page." if case["delivery"] == "rejected" else e((broker or {}).get("guidance", "Fill in the form on their official page."))
             return f'''<section class="card focus"><h2>Fill in their form</h2><p>{why}</p>{asks}{opening}{step("form_sent", "I’ve sent the form", "")}
 <p class="small">Only give details you’re happy to share. Shutline never fills in forms for you.</p></section>'''
-        return f'''<section class="card focus"><h2>They need something from you</h2><p>Read their email in your inbox and reply there, or use their official page.</p>{opening}{step("replied", "I’ve dealt with it", "")}
+        guidance = f"<p>{e(broker['guidance'])}</p>" if broker and not broker.get("email") else ""
+        return f'''<section class="card focus"><h2>They need something from you</h2><p>Read their email in your inbox and reply there, or use their official page.</p>{guidance}{opening}{step("replied", "I’ve dealt with it", "")}
 <p class="small">Shutline never sends extra personal details for you. Share only what’s needed.</p></section>'''
     if case["late"] == "remind":
         return f'''<section class="card focus"><h2>No answer yet</h2><p>{late_text(case)} Look in your inbox and spam folder first. If there’s nothing, send a reminder.</p>
