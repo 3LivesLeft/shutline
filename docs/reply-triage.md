@@ -57,4 +57,4 @@ Add `--hybrid` for the combined row. The models tested were Docker's `ai/qwen3:0
 ## Still to measure on a Pi 4
 
 - Matching, suggestions and the batch queue with a real mailbox.
-- Model time and memory while Home Assistant and Ito are running, including whether either slows down. Home Assistant OS has no general shell for `llama-server`, so this needs a container or a separate 64-bit Linux boot. A separate boot leaves out the load from Home Assistant.
+- Model time and memory while Home Assistant is running, including whether it slows down. Home Assistant OS has no general shell for `llama-server`, so this needs a container or a separate 64-bit Linux boot. A separate boot leaves out the load from Home Assistant.
