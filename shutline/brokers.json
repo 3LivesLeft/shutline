@@ -11,7 +11,9 @@
     "source": "https://www.192.com/info/privacy-policy/",
     "checked": "2026-12-23",
     "relevance": "A UK people-search site. Consider removal if you find a listing that matches you.",
-    "form_fields": "First name, surname, postcode and email. Telephone is optional."
+    "form_fields": "First name, surname, postcode and email. Telephone is optional.",
+    "confirms_by_email": true,
+    "contact": "https://www.192.com/help/contact/"
   },
   {
     "id": "experian-marketing-uk",

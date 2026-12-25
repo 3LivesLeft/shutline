@@ -1,0 +1,365 @@
+"""Sending, connection tests and read-only reply matching."""
+
+import hashlib
+import imaplib
+import json
+import re
+import smtplib
+import ssl
+import threading
+from email.message import EmailMessage
+from email.parser import BytesHeaderParser
+from email.policy import default
+
+import store
+import triage
+from store import address
+
+MAIL_PROVIDERS = {
+    "gmail": {
+        "name": "Gmail", "company": "Google", "smtp": ("smtp.gmail.com", 465, "tls"), "imap": "imap.gmail.com",
+        "page": "https://myaccount.google.com/apppasswords",
+        "help": "https://support.google.com/mail/answer/185833?hl=en-GB",
+        "steps": (
+            ("Open Google’s app password page", "Sign in if asked. 2-Step Verification must be on."),
+            ("Create a password named “Shutline”", "Google shows 16 letters. Copy them."),
+        ),
+    },
+    "icloud": {
+        "name": "iCloud Mail", "company": "Apple", "smtp": ("smtp.mail.me.com", 587, "starttls"), "imap": "imap.mail.me.com",
+        "page": "https://account.apple.com", "help": "https://support.apple.com/en-gb/102654",
+        "steps": (
+            ("Open your Apple Account page", "Sign in, then choose Sign-In and Security."),
+            ("Choose App-Specific Passwords", "Create one named “Shutline” and copy it."),
+        ),
+    },
+    "yahoo": {
+        "name": "Yahoo Mail", "company": "Yahoo", "smtp": ("smtp.mail.yahoo.com", 465, "tls"), "imap": "imap.mail.yahoo.com",
+        "page": "https://login.yahoo.com/account/security", "help": "https://help.yahoo.com/kb/account/sln15241.html",
+        "steps": (
+            ("Open Yahoo’s account security page", "Sign in, then find External connections."),
+            ("Choose Create app password", "Name it “Shutline” and copy the password."),
+        ),
+    },
+    "fastmail": {
+        "name": "Fastmail", "company": "Fastmail", "smtp": ("smtp.fastmail.com", 465, "tls"), "imap": "imap.fastmail.com",
+        "page": "https://app.fastmail.com/settings/security",
+        "help": "https://www.fastmail.help/hc/en-us/articles/360058752854-App-passwords",
+        "steps": (
+            ("Open Fastmail’s privacy and security settings", "Sign in, then find App passwords."),
+            ("Create a password for Mail", "Name it “Shutline” and copy the password."),
+        ),
+    },
+}
+REPLY_LOCK = threading.Lock()
+REPLY_HEADERS = "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID IN-REPLY-TO REFERENCES SUBJECT)])"
+OPEN_STATUSES = ("Sent", "Action needed", "Awaiting email confirmation", "Confirmation link failed")
+
+
+class NotSent(Exception):
+    """The provider definitely did not accept the message.
+
+    kind: "auth" and "sender" need the user, "later" can be tried again, "rejected" is final.
+    """
+
+    def __init__(self, kind):
+        super().__init__(kind)
+        self.kind = kind
+
+
+def _kind(code, final):
+    return "later" if 400 <= code < 500 else final
+
+
+def send_email(options, recipient, subject, body, message_id=None):
+    """Send one message. NotSent means it was not accepted. Any other error leaves delivery uncertain."""
+    if not store.can_send(options):
+        raise NotSent("auth")
+    sender, recipient = address(options.get("smtp_sender", "")), address(recipient)
+    security = options["smtp_security"]
+    if security not in ("tls", "starttls"):
+        raise ValueError("Use TLS or STARTTLS.")
+    message = EmailMessage()
+    message["From"], message["To"], message["Subject"] = sender, recipient, subject
+    if message_id:
+        message["Message-ID"] = message_id
+    message.set_content(body)
+    context = ssl.create_default_context()
+    connection = None
+    try:
+        try:
+            host, port = options["smtp_host"], options["smtp_port"]
+            if security == "tls":
+                connection = smtplib.SMTP_SSL(host, port, timeout=10, context=context)
+            else:
+                connection = smtplib.SMTP(host, port, timeout=10)
+                connection.starttls(context=context)
+            if options.get("smtp_username"):
+                connection.login(options["smtp_username"], options.get("smtp_password", ""))
+        except smtplib.SMTPAuthenticationError as error:
+            raise NotSent(_kind(error.smtp_code, "auth")) from error
+        except (OSError, UnicodeError) as error:  # smtplib errors are OSErrors. Nothing has been sent yet.
+            raise NotSent("later") from error
+        try:
+            connection.send_message(message)
+        except smtplib.SMTPSenderRefused as error:
+            raise NotSent(_kind(error.smtp_code, "sender")) from error
+        except smtplib.SMTPRecipientsRefused as error:
+            raise NotSent(_kind(next(iter(error.recipients.values()))[0], "rejected")) from error
+        except smtplib.SMTPDataError as error:
+            raise NotSent(_kind(error.smtp_code, "rejected")) from error
+    finally:
+        if connection is not None:
+            connection.close()
+
+
+def open_mailbox(settings):
+    """Log in and select the folder read-only. The caller closes the connection."""
+    mailbox = imaplib.IMAP4_SSL(settings["host"], settings["port"], ssl_context=ssl.create_default_context(), timeout=10)
+    mailbox.login(settings["username"], settings["password"])
+    folder = settings["folder"].replace(chr(92), chr(92) * 2).replace('"', chr(92) + '"')
+    status, _ = mailbox.select(f'"{folder}"', readonly=True)
+    if status != "OK":
+        raise imaplib.IMAP4.error("Could not open the configured folder.")
+    return mailbox
+
+
+def test_sending(options):
+    """Email the user's own address. Returns "ok" or a reason the pages can explain."""
+    try:
+        send_email(
+            options, options["smtp_sender"], "Shutline is connected",
+            "This is a test from Shutline. Your email can send removal requests. You can delete this message.",
+        )
+    except NotSent as error:
+        return {"auth": "auth", "sender": "sender"}.get(error.kind, "network" if error.kind == "later" else "refused")
+    except (OSError, ValueError):
+        return "network"
+    return "ok"
+
+
+def test_replies(settings):
+    try:
+        with open_mailbox(settings):
+            return "ok"
+    except imaplib.IMAP4.abort:
+        return "network"
+    except imaplib.IMAP4.error as error:
+        return "folder" if "folder" in str(error) else "auth"
+    except (OSError, UnicodeError):
+        return "network"
+
+
+def provider_settings(provider, email, password, folder="INBOX"):
+    """Settings for one of the built-in providers, not yet saved."""
+    details = MAIL_PROVIDERS[provider]
+    email, password = address(email.strip()), password.strip()
+    if provider == "gmail":
+        password = password.replace(" ", "").replace("\xa0", "")  # Google displays its app passwords in groups of four.
+    if not password or len(password) > 512 or len(email) > 254:
+        raise ValueError
+    host, port, security = details["smtp"]
+    outgoing = {
+        "smtp_enabled": True, "smtp_host": host, "smtp_port": port, "smtp_security": security,
+        "smtp_sender": email, "smtp_username": email, "smtp_password": password,
+    }
+    return outgoing, {"host": details["imap"], "port": 993, "username": email, "password": password, "folder": folder}
+
+
+def provider_of(options):
+    host = options.get("smtp_host")
+    return next((key for key, details in MAIL_PROVIDERS.items() if details["smtp"][0] == host), "custom" if host else None)
+
+
+def read_outgoing(fields, current):
+    """Validate manual sending settings. A blank password keeps the saved one for the same account."""
+    keys = ("smtp_host", "smtp_security", "smtp_sender", "smtp_username", "smtp_password")
+    settings = {key: fields[key][0].strip() for key in keys if key in fields}
+    host, port = settings.get("smtp_host", ""), int(fields["smtp_port"][0])
+    if not re.fullmatch(r"[A-Za-z0-9.:-]{1,253}", host) or not 1 <= port <= 65535:
+        raise ValueError
+    if settings.get("smtp_security") not in ("tls", "starttls"):
+        raise ValueError
+    settings.update(smtp_port=port, smtp_sender=address(settings.get("smtp_sender", "")), smtp_enabled=True)
+    settings.setdefault("smtp_username", "")
+    same = all(settings[key] == current.get(key, "") for key in ("smtp_host", "smtp_port", "smtp_security", "smtp_username"))
+    if not settings.get("smtp_password") and same:
+        settings["smtp_password"] = current.get("smtp_password", "")
+    if settings["smtp_username"] and not settings.get("smtp_password"):
+        raise ValueError
+    return settings
+
+
+def read_incoming(fields, current):
+    """Validate manual reply settings."""
+    host, folder, username = (fields[f"imap_{key}"][0].strip() for key in ("host", "folder", "username"))
+    port, password = int(fields["imap_port"][0]), fields.get("imap_password", [""])[0].strip()
+    if not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", host) or not 1 <= port <= 65535:
+        raise ValueError
+    if not folder or len(folder) > 120 or not folder.isascii() or any(ord(c) < 32 for c in folder):
+        raise ValueError
+    if not username or len(username) > 254:
+        raise ValueError
+    settings = {"host": host, "folder": folder, "username": username, "port": port}
+    if not password and all(current.get(key) == settings[key] for key in ("host", "port", "username")):
+        password = current.get("password", "")
+    if not password:
+        raise ValueError
+    return {**settings, "password": password}
+
+
+def save_outgoing(db, settings):
+    db.execute("INSERT OR REPLACE INTO mail_settings VALUES (1, ?)", (json.dumps(settings),))
+    store.set_state(db, "mail_problem", None)
+
+
+def save_incoming(db, settings):
+    db.execute("INSERT OR REPLACE INTO mailbox VALUES (1, ?)", (json.dumps(settings),))
+    store.set_state(db, "reply_problem", None)
+
+
+def fetch_reply_text(mailbox, uid):
+    """Read the text of one matched reply. Attachments and other parts are never requested."""
+    status, rows = mailbox.uid("fetch", uid, "(BODYSTRUCTURE)")
+    if status != "OK":
+        raise imaplib.IMAP4.error("Could not read the reply structure.")
+    raw = b""
+    for row in rows:
+        if isinstance(row, tuple):
+            literal = row[1].replace(b"\\", b"\\\\").replace(b'"', b'\\"')
+            raw += re.sub(rb"\{\d+\}$", b"", row[0]) + b'"' + literal + b'"'
+        elif row:
+            raw += row
+    marker = re.search(rb"BODYSTRUCTURE ", raw, re.I)
+    if not marker:
+        return None
+    parts = list(triage.text_parts(triage.parse_structure(raw[marker.end():])))
+    chosen = [part for part in parts if part[1] == "plain"] or parts[:1]
+    if not chosen or sum(part[4] for part in chosen) > triage.MAX_PART_BYTES:
+        return None
+    texts = []
+    for section, subtype, charset, encoding, _ in chosen:
+        status, rows = mailbox.uid("fetch", uid, f"(BODY.PEEK[{section}])")
+        body = next((row[1] for row in rows if isinstance(row, tuple)), None)
+        if status != "OK" or body is None:
+            raise imaplib.IMAP4.error("Could not read the reply text.")
+        texts.append(triage.decode_part(body, subtype, charset, encoding))
+    return "\n\n".join(texts)
+
+
+def suggest_outcomes(mailbox, matched):
+    """Return review suggestions. The reply text is dropped as soon as it is classified."""
+    results = []
+    for case_id, key, uid in matched[-20:]:
+        try:
+            suggestion = triage.suggest(fetch_reply_text(mailbox, uid) or "")
+        except (imaplib.IMAP4.abort, OSError):
+            break  # The connection is gone. Unread replies are tried again on the next check.
+        except (imaplib.IMAP4.error, ValueError, IndexError, TypeError, AttributeError):
+            suggestion = None
+        state = "pending" if suggestion else "unclear"
+        results.append((json.dumps(suggestion) if suggestion else None, state, case_id, key))
+    return results
+
+
+def set_triage(enabled):
+    with REPLY_LOCK, store.connect(write=True) as db:
+        db.execute("INSERT OR REPLACE INTO triage_settings VALUES (1, ?)", (int(enabled),))
+        if not enabled:
+            db.execute("UPDATE replies SET suggestion = NULL, triage_state = NULL WHERE triage_state != 'reviewed'")
+
+
+def _find_replies(mailbox, known):
+    """Match the latest message headers to requests. Returns replies and their mailbox IDs."""
+    status, ids = mailbox.uid("search", None, "ALL")
+    if status != "OK":
+        raise imaplib.IMAP4.error("Could not search the configured folder.")
+    recent = ids[0].split()[-100:] if ids and ids[0] else []
+    if not recent:
+        return [], {}
+    status, rows = mailbox.uid("fetch", b",".join(recent).decode("ascii"), REPLY_HEADERS)
+    if status != "OK":
+        raise imaplib.IMAP4.error("Could not read reply headers.")
+    found, uids = [], {}
+    parser = BytesHeaderParser(policy=default)
+    for index, row in enumerate(rows):
+        if not isinstance(row, tuple) or not isinstance(row[1], bytes):
+            continue
+        raw = row[1]
+        header = parser.parsebytes(raw)
+        candidates = re.findall(r"<[^<>\s]+>", str(header.get("In-Reply-To", "")))
+        candidates.extend(reversed(re.findall(r"<[^<>\s]+>", str(header.get("References", "")))))
+        case_id = next((known[ref] for ref in candidates if ref in known), None)
+        if case_id is None:
+            continue
+        key = str(header.get("Message-ID") or hashlib.sha256(raw).hexdigest())
+        found.append((case_id, key, str(header.get("Subject", ""))[:240]))
+        # A server may send the UID before or after the header text.
+        trailer = rows[index + 1] if index + 1 < len(rows) and isinstance(rows[index + 1], bytes) else b""
+        uid = re.search(rb"\bUID (\d+)", row[0]) or re.search(rb"\bUID (\d+)", trailer)
+        if uid:
+            uids[case_id, key] = uid[1].decode("ascii")
+    return found, uids
+
+
+def sync_replies(check_connection=False):
+    """Match new replies and suggest outcomes. Returns how many replies are new."""
+    with REPLY_LOCK:
+        with store.connect() as db:
+            settings = store.mailbox_settings(db)
+            known = dict(db.execute(
+                "SELECT message_id, case_id FROM deliveries WHERE message_id IS NOT NULL AND state = 'accepted'"
+            ))
+            use_triage = store.triage_enabled(db)
+            settled = set(db.execute("SELECT case_id, message_key FROM replies WHERE triage_state IS NOT NULL"))
+            still_open = {row[0] for row in db.execute(
+                f"SELECT id FROM cases WHERE status IN ({','.join('?' * len(OPEN_STATUSES))})", OPEN_STATUSES
+            )}
+        if not settings or not known and not check_connection:
+            return 0
+        suggestions = []
+        with open_mailbox(settings) as mailbox:
+            if not known:
+                return 0
+            found, uids = _find_replies(mailbox, known)
+            if use_triage:
+                suggestions = suggest_outcomes(mailbox, [
+                    (*reply, uid) for reply, uid in uids.items() if reply not in settled and reply[0] in still_open
+                ])
+        new = 0
+        with store.connect(write=True) as db:
+            for reply in found:
+                added = db.execute("INSERT OR IGNORE INTO replies (case_id, message_key, subject) VALUES (?, ?, ?)", reply)
+                if added.rowcount:
+                    new += 1
+                    store.log(db, "reply", reply[0])
+            db.executemany(
+                """UPDATE replies SET suggestion = ?, triage_state = ?
+                   WHERE case_id = ? AND message_key = ? AND triage_state IS NULL""", suggestions
+            )
+        return new
+
+
+def check_replies():
+    """Check now and remember the result, so that Home can say when replies cannot be read."""
+    problem, new = None, 0
+    try:
+        new = sync_replies(check_connection=True)
+    except (imaplib.IMAP4.abort, OSError):
+        problem = "network"
+    except (imaplib.IMAP4.error, UnicodeError):
+        problem = "auth"
+    with store.connect(write=True) as db:
+        store.set_state(db, "reply_problem", problem)
+        if problem is None:
+            store.set_state(db, "reply_checked", store.now())
+    return new, problem
+
+
+def poll_replies():
+    while True:
+        threading.Event().wait(900)
+        with store.connect() as db:
+            wanted = store.mailbox_settings(db) and db.execute("SELECT 1 FROM deliveries WHERE state = 'accepted' LIMIT 1").fetchone()
+        if wanted:
+            check_replies()

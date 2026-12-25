@@ -1,6 +1,8 @@
 # Shutline for Home Assistant
 
-Shutline is an experimental Home Assistant app for drafting and tracking personal data removal requests. Cases are stored in SQLite under the app's private data directory. Open a draft in your usual email client, review it and send it yourself. Record outcomes in the dashboard. The starter directory lists verified UK request routes. Filter by two-letter country code, or add an organisation manually from any country.
+Shutline asks data brokers to remove your personal data. Enter your details once, connect your email and approve the messages. Shutline sends them from your own address, watches for replies and tells you when something needs you.
+
+Your data stays in the app's private folder on your Home Assistant device. Shutline contacts only your email provider. It has no account, analytics or outside assets.
 
 ## Install on Home Assistant OS
 
@@ -12,41 +14,63 @@ You can also open **Settings → Apps → Install app → ⋮ → Repositories**
 
 Copy the inner `shutline` directory to your local Home Assistant apps directory (`/addons`). Refresh the app store, install Shutline from Local apps, start it, and open its web UI. The admin-only panel uses Supervisor Ingress. No host port is published.
 
-## Send through your own email provider
+## Set up
 
-Open **Settings → Connect a mail account** and choose Gmail, iCloud Mail, Yahoo Mail, or Fastmail. Follow the provider’s app-password instructions, then enter the mailbox address and app password. Shutline saves both SMTP and IMAP settings. Use **SMTP settings** and **IMAP settings** to test each connection or enter a custom provider’s settings manually. Outlook.com requires OAuth2, which Shutline does not implement.
+Open Shutline and follow the three steps. You can stop and carry on later.
 
-For a manually added email case, open **Review and send by SMTP**, check the sender and recipient, and edit the message before choosing **Send this request**. A case moves to **Sent** when your SMTP provider accepts the message. A delivery whose result is uncertain is flagged for review to prevent repeated sends. Web forms and email confirmation links remain manual.
+1. **Your details:** name, email and country.
+2. **Connect your email:** choose Gmail, iCloud Mail, Yahoo Mail, Fastmail or another provider, then paste an app password. Shutline sends a test to your own inbox and checks that it can look for replies. Outlook.com and Hotmail need a sign-in method that Shutline doesn't support.
+3. **Review and start:** see each broker, why it is listed and what it will receive. Read the exact message or untick anyone, then choose **Start removing my data**.
 
-## Approve and send a batch
+## What it does for you
 
-Open **Broker directory → Preview requests for your country**. Review the recipient and message for each email and select the ones you want to send. **Approve and queue selected emails** saves the approved message and sends one queued request at a time through your SMTP provider. Queued requests survive an app restart and can be cancelled until the worker claims them. Any uncertain delivery needs manual review. Forms stay manual.
+- **Sends only what you approved.** The sender, recipient, subject and text are saved when you approve and checked again before sending. If your details, the wording, the recipient or your sending address changes, the message stops and Shutline asks again. New brokers also need your approval.
+- **Never sends twice.** If your provider stops responding halfway through, Shutline asks you to check your Sent folder. It does not try again.
+- **Waits when it should.** **Pause** holds every unsent email. If your provider rejects the password, emails wait until you reconnect.
+- **Checks for replies every 15 minutes.** The mailbox is opened read-only. Replies are matched to the requests Shutline sent.
+- **Leaves personal steps to you.** Forms, ID checks and confirmation links appear under **Needs you** with the official link.
 
-## Match replies
-
-In **Settings → Reply matching**, enter the IMAP TLS settings for a dedicated mailbox or folder. Shutline checks up to the latest 100 message headers every 15 minutes. **Check for replies** runs the same check on demand. The mailbox is opened read-only. Shutline matches reply headers to the Message-ID it added to an outgoing SMTP request and records the subject. You still confirm the outcome manually.
+Being in the directory doesn't mean a broker holds your data.
 
 ### Suggested outcomes
 
-This is off by default. Turn it on under **Settings → IMAP settings → Suggested outcomes**. Shutline then reads the text of matched replies to open cases and suggests an outcome with a quote from the reply. Nothing changes until you approve the suggestion.
+You choose this during setup and can change it in **Settings**. Shutline reads the text of matched replies to open requests, then suggests an outcome with a short quote. Nothing changes until you confirm.
 
 - Fixed rules run on your device. There is no AI model, and no reply leaves the device.
-- Only text parts of matched replies are requested. Attachments and unmatched messages are not.
-- The message text is not stored. The quote is removed when you approve or dismiss the suggestion, or save a status yourself.
-- If the wording is unclear, qualified or contradictory, Shutline says so and leaves the decision to you.
-- Shutline never replies or sends extra personal details. Links in replies are not shown as links.
+- Attachments and unmatched messages are not read.
+- The message text is not stored. The quote is removed when you confirm or dismiss the suggestion.
+- If the wording is unclear, Shutline says so and asks you what the reply said.
 
-Suggestions can be wrong, so read the reply before you approve one. [How the rules and two small models compared](docs/reply-triage.md).
+Suggestions can be wrong, so read the reply if you're unsure. [How the rules and two small models compared](docs/reply-triage.md).
 
-This applies to SMTP requests sent from 0.5.0 onwards. To test without contacting a broker, add a manual case addressed to a second mailbox you control, send it via Shutline, and reply to the original thread.
+## Countries
+
+You can choose any country, but Shutline shows only brokers whose official removal route has been checked. **The current directory covers the United Kingdom.** Elsewhere, add a company yourself under **Settings → Advanced → Requests you add yourself**.
+
+Brokers are listed in `shutline/brokers.json`. `regions` takes two-letter country codes, or `"*"` for a route that is open to everyone. Every entry needs its official `route`, a `source` page and the date it was `checked`.
+
+## Advanced
+
+**Settings → Advanced** has manual mail server settings, a reply-matching test between two of your own addresses, requests you add yourself, manual status changes, and the buttons to disconnect your email or delete your details.
+
+## Upgrading from 0.8.0
+
+Your details, requests, mail settings, waiting emails and replies are kept. Emails that you had already approved are still sent. Version 0.8.0 didn't record dates, so older requests show "Date not recorded" and are left out of the chart. The app now starts with Home Assistant on new installs. For an existing install, turn on **Start on boot** on the app's page.
 
 ## VPN setup
 
 Install or reuse the [community Tailscale app](https://github.com/hassio-addons/app-tailscale). Enable `advertise_exit_node`, approve the advertised exit node in the Tailscale admin console, and select it in Tailscale on the phone, tablet or computer whose public internet traffic you want to route. The home connection becomes the point where that device's traffic exits to the internet.
 
-## Next slice
+## How the code is organised
 
-Expand the verified directory as official routes are checked. Test suggested outcomes and the batch queue with real providers on a Raspberry Pi. Public listing checks can follow.
+| File | Purpose |
+| --- | --- |
+| `server.py` | Web requests and security checks |
+| `pages.py`, `charts.py`, `app.css`, `app.js` | Screens and charts |
+| `automation.py` | Approval, sending, tasks and outcomes |
+| `mail.py`, `triage.py` | Sending, reply matching and suggestions |
+| `store.py` | Database, event history and upgrades |
+| `directory.py`, `brokers.json`, `countries.json` | Brokers and messages |
 
 ## Run the tests
 
