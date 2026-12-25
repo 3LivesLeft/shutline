@@ -22,8 +22,9 @@ import store
 OPTIONS = Path("/data/options.json")
 INGRESS_PROXY = "172.30.32.2"
 MAX_BODY = 128 * 1024
-ASSETS = {"app.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8", "icon.png": "image/png"}
-POLICY = ("default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; "
+ASSETS = {"app.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8", "icon.png": "image/png",
+          "funnel-display.woff2": "font/woff2", "funnel-sans.woff2": "font/woff2"}
+POLICY = ("default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; "
           "form-action 'self'; base-uri 'none'; frame-ancestors 'self'")
 # The last password that failed a test, kept only in memory so that "Try again" can reuse it.
 RETRY = {}
