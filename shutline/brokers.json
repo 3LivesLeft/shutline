@@ -407,15 +407,16 @@
     "id": "pdl-us",
     "name": "People Data Labs",
     "regions": [
-      "US"
+      "*"
     ],
     "listing_type": "Professional contact data",
     "relevance": "People Data Labs sells professional profiles to other companies.",
-    "guidance": "Fill in the US opt-out form.",
-    "route": "https://www.peopledatalabs.com/do-not-sell-or-share",
-    "source": "https://www.peopledatalabs.com/do-not-sell-or-share",
-    "checked": "2026-12-25",
-    "form_fields": "Your state and email address. Other details are optional."
+    "guidance": "Choose “Make a Privacy Request” in People Data Labs’ privacy centre.",
+    "route": "https://privacy.peopledatalabs.com/policies",
+    "source": "https://privacy.peopledatalabs.com/policies?name=privacy-policy",
+    "checked": "2026-12-26",
+    "email": "privacy@peopledatalabs.com",
+    "email_template": "Hello,\n\nPlease check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
   },
   {
     "id": "liveramp-us",
@@ -430,5 +431,188 @@
     "source": "https://liveramp.com/privacy/my-privacy-choices",
     "checked": "2026-12-25",
     "form_fields": "Your first name, last name and email address."
+  },
+  {
+    "id": "snov",
+    "name": "Snov.io",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Professional contact data",
+    "relevance": "Snov.io lets sales teams search for professional email addresses.",
+    "guidance": "Use Snov.io’s official removal form. It asks you to verify your email address.",
+    "route": "https://snov.io/do-not-sell-my-personal-information",
+    "source": "https://snov.io/gdpr",
+    "checked": "2026-12-26",
+    "email": "help@snov.io",
+    "email_template": "Hello,\n\nPlease check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "uplead",
+    "name": "UpLead",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Professional contact data",
+    "relevance": "UpLead sells business contact details to sales teams.",
+    "guidance": "Fill in UpLead’s official form and choose “Delete my Information”. If you give a phone number, UpLead may text you a link to confirm it.",
+    "route": "https://www.uplead.com/opt-out/",
+    "source": "https://www.uplead.com/privacy/",
+    "checked": "2026-12-26",
+    "email": "support@uplead.com",
+    "email_template": "Hello,\n\nPlease check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "clay",
+    "name": "Clay",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Professional contact data",
+    "relevance": "Clay is a data broker that supplies details about people and companies to sales teams.",
+    "guidance": "Use the contact details in Clay’s privacy policy. Data that Clay gets from other companies may need a separate request to them.",
+    "route": "https://privacy.clay.com/policies",
+    "source": "https://privacy.clay.com/policies",
+    "checked": "2026-12-26",
+    "email": "privacy@clay.com",
+    "email_template": "Hello,\n\nPlease check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "pipl",
+    "name": "Pipl",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Identity data",
+    "relevance": "Pipl sells identity information to businesses and investigators.",
+    "guidance": "Fill in Pipl’s official form and choose “Deletion”. Pipl may email you to verify the request.",
+    "route": "https://pipl.com/personal-information-removal-request",
+    "source": "https://pipl.com/privacy-center",
+    "checked": "2026-12-26",
+    "email": "privacy@pipl.com",
+    "email_template": "Hello,\n\nPlease check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "yasni",
+    "name": "Yasni",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Public people-search listings",
+    "relevance": "Yasni is a German people-search site that collects public information about names.",
+    "guidance": "Ask Yasni’s data protection contact to delete or block the content about you. The original web pages are not affected.",
+    "route": "https://www.yasni.de/datenschutz",
+    "source": "https://www.yasni.de/datenschutz",
+    "checked": "2026-12-26",
+    "email": "datenschutz@yasni.de",
+    "email_template": "Hello,\n\nPlease check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "findem",
+    "name": "Findem",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Recruitment profiles",
+    "relevance": "Findem builds profiles of people for recruiters.",
+    "guidance": "Fill in Findem’s official form and choose “Data deletion” as the request type.",
+    "route": "https://www.findem.ai/privacy-rights",
+    "source": "https://www.findem.ai/privacy-rights",
+    "checked": "2026-12-26",
+    "form_fields": "Last name and email address. First name is optional."
+  },
+  {
+    "id": "bookyourdata-us",
+    "name": "Bookyourdata",
+    "regions": [
+      "US"
+    ],
+    "listing_type": "Professional contact data",
+    "relevance": "Bookyourdata sells lists of business contacts.",
+    "guidance": "Tick both options on Bookyourdata’s official form. Confirm the deletion with the link it emails you.",
+    "route": "https://optout.bookyourdata.com/",
+    "source": "https://optout.bookyourdata.com/",
+    "checked": "2026-12-26",
+    "form_fields": "Email address. Name and state are optional.",
+    "confirms_by_email": true
+  },
+  {
+    "id": "melissa-us",
+    "name": "Melissa",
+    "regions": [
+      "US"
+    ],
+    "listing_type": "Contact and address data",
+    "relevance": "Melissa sells contact and address data to businesses.",
+    "guidance": "Choose the delete and opt-out options on Melissa’s official form. Your request is sent only after you enter the code it emails you.",
+    "route": "https://apps.melissa.com/user/consumerprivacy.aspx",
+    "source": "https://www.melissa.com/state-law-privacy-notice",
+    "checked": "2026-12-26",
+    "form_fields": "Name, email, postal address and state."
+  },
+  {
+    "id": "melissa-europe",
+    "name": "Melissa",
+    "regions": [
+      "AD",
+      "AL",
+      "AT",
+      "AX",
+      "BA",
+      "BE",
+      "BG",
+      "BY",
+      "CH",
+      "CZ",
+      "DE",
+      "DK",
+      "EE",
+      "ES",
+      "FI",
+      "FO",
+      "FR",
+      "GB",
+      "GG",
+      "GI",
+      "GR",
+      "HR",
+      "HU",
+      "IE",
+      "IM",
+      "IS",
+      "IT",
+      "JE",
+      "LI",
+      "LT",
+      "LU",
+      "LV",
+      "MC",
+      "MD",
+      "ME",
+      "MK",
+      "MT",
+      "NL",
+      "NO",
+      "PL",
+      "PT",
+      "RO",
+      "RS",
+      "RU",
+      "SE",
+      "SI",
+      "SJ",
+      "SK",
+      "SM",
+      "TR",
+      "UA",
+      "VA"
+    ],
+    "listing_type": "Contact and address data",
+    "relevance": "Melissa sells contact and address data to businesses.",
+    "guidance": "On Melissa’s UK and EU form, choose erasure. Melissa may ask for proof of who you are.",
+    "route": "https://apps.melissa.com/user/consumerprivacyglobal.aspx",
+    "source": "https://www.melissa.com/en-gb/privacy",
+    "checked": "2026-12-26",
+    "form_fields": "Name, email, phone, postal address and country."
   }
 ]

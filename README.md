@@ -72,7 +72,7 @@ The rules can be wrong, so check the quote if an outcome surprises you. To stop 
 
 ## Countries
 
-You can choose any country, but Shutline shows only brokers whose official removal route has been checked. Nine companies with worldwide routes appear for every country. There are extra routes for the United Kingdom, United States, Canada, Argentina, Belgium, Brazil, France, Germany, Italy, the Netherlands, Norway, Spain and Sweden. You can add any other company under **Settings → Advanced → Requests you add yourself**.
+You can choose any country, but Shutline shows only brokers whose official removal route has been checked. Sixteen companies with worldwide routes appear for every country. There are extra routes for the United States, Canada, Argentina, Brazil, the United Kingdom and most other European countries. You can add any other company under **Settings → Advanced → Requests you add yourself**.
 
 A listed route is a way to ask. What a company must do depends on the law where you live.
 

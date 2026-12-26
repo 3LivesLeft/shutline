@@ -1602,7 +1602,7 @@ class Directory(unittest.TestCase):
     def test_every_country_has_brokers_without_duplicates(self):
         for region in directory.COUNTRIES:
             names = [broker["name"] for broker in directory.for_region(region)]
-            self.assertGreaterEqual(len(names), 9, region)
+            self.assertGreaterEqual(len(names), 16, region)
             self.assertEqual(len(names), len(set(names)), region)
 
     def test_every_route_is_complete(self):
