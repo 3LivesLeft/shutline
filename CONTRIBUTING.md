@@ -23,7 +23,8 @@ To add it yourself, copy a similar entry in `shutline/brokers.json`. Every entry
 1. Fork the repository and create a branch.
 2. Make your change. The README explains [how the code is organised](README.md#how-the-code-is-organised).
 3. Run `python3 -m unittest discover -s tests`. It needs only Python and sends no email.
-4. Open a pull request that says what changed and why.
+4. Say what changes for users in `shutline/CHANGELOG.md`. Home Assistant shows it before an update.
+5. Open a pull request that says what changed and why.
 
 For a large change, [open an issue](https://github.com/3LivesLeft/shutline/issues/new?template=improvement.yml) first so we can agree on the approach.
 

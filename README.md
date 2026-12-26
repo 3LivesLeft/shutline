@@ -35,7 +35,7 @@ Copy the inner `shutline` directory to your local Home Assistant apps directory 
 
 Open Shutline and follow the three steps. You can stop and carry on later.
 
-1. **Your details:** name, email and country. You can also add other email addresses, phone numbers, names and postal addresses.
+1. **Your details:** name, email and country. You can also add other email addresses, phone numbers, names, postal addresses and social media handles. For each kind, choose whether it goes to every broker or only when a broker asks.
 2. **Connect your email:** choose Gmail, iCloud Mail, Yahoo Mail, Fastmail or another provider, then paste an app password. Shutline sends a test to your own inbox and checks that it can look for replies. Outlook.com and Hotmail need a sign-in method that Shutline doesn't support.
 3. **Review and start:** see each broker, why it is listed and what it will receive. Read the exact message or untick anyone. You can leave out all advertising companies with one tick. Then choose **Start removing my data**.
 
@@ -45,7 +45,8 @@ With **Do it all for me** on, which is the default during setup, you only step i
 
 - **Sends your requests** one at a time from your own address, and contacts new brokers added for your country. Brokers you left out stay left out.
 - **Reads replies and records outcomes.** It checks every 15 minutes, and catches up on everything that arrived while it was off. Each recorded outcome shows the sentence it came from, with an **Undo** button.
-- **Follows up.** After 30 days without an answer it sends one reminder in the same email thread. Details you add later in **Settings → My details** go to brokers with an open request, and the same detail is never sent to a broker twice.
+- **Follows up.** After 30 days without an answer it sends one reminder in the same email thread. Details you mark **Send to every broker** in **Settings → My details**, including ones you add later, also go to brokers with an open request. The same detail is never sent to a broker twice.
+- **Asks you before answering questions.** When a broker needs more details to find you, tick which ones to send. Shutline adds only those to the email thread. It never does this by itself, and it can't send ID.
 - **Asks again** about 12 months after a request is finished, because brokers can collect your data again. Earlier requests stay in the broker's history. You can turn this off in **Settings → Automation**, or for one broker on its page.
 - **Spots delivery failures** and gives you the broker's official page instead.
 - **Never sends twice.** If your provider stops responding halfway through, Shutline asks you to check your Sent folder. It does not try again.
@@ -80,13 +81,15 @@ You can choose any country, but Shutline shows only brokers whose official remov
 
 A listed route is a way to ask. What a company must do depends on the law where you live.
 
-Brokers are listed in `shutline/brokers.json`. `regions` takes two-letter country codes, or `"*"` for a route that is open to everyone. Every entry needs its official `route`, a `source` page and the date it was `checked`. Set `advertising` to `true` if the company mainly uses data to target adverts.
+Brokers are listed in `shutline/brokers.json`. `regions` takes two-letter country codes, or `"*"` for a route that is open to everyone. Every entry needs its official `route`, a `source` page and the date it was `checked`. Set `email_only` to `true` if the company matches only on email addresses, so that it gets no name or phone number. Set `advertising` to `true` if the company mainly uses data to target adverts.
 
 ## Advanced
 
 **Settings → Advanced** has manual mail server settings, a reply-matching test between two of your own addresses, requests you add yourself, manual status changes, and the buttons to disconnect your email or delete your details.
 
 ## Upgrading
+
+From 0.14 or earlier, details you already saved keep going to every broker. To change that, untick **Send to every broker** under **Settings → My details → Other details**.
 
 From 0.10 or earlier, Shutline keeps asking about each step until you choose **Do it all for me**. It asks once on Home.
 

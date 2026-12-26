@@ -314,7 +314,7 @@ class Handler(BaseHTTPRequestHandler):
             automation.set_case_status(int(fields["id"][0]), fields["status"][0])
             return "advanced?ok=outcome"
         actions = {
-            "save_details": self.save_details, "connect": self.connect_account, "approve": self.approve_messages, "remind": self.remind, "more": self.add_details,
+            "save_details": self.save_details, "connect": self.connect_account, "approve": self.approve_messages, "remind": self.remind, "more": self.add_details, "answer": self.answer,
             "pause": self.pause, "resume": self.resume, "check_replies": self.check_replies, "test_connection": self.test_connection,
             "save_smtp": self.save_smtp, "save_imap": self.save_imap, "disconnect": self.disconnect, "clear_details": self.clear_details,
             "add_case": self.add_case, "reply_test": self.reply_test, "send_case": self.send_case,
@@ -405,6 +405,13 @@ class Handler(BaseHTTPRequestHandler):
     def add_details(self, _source, fields):
         queued = automation.add_details(fields.get("more", []), fields.get("shown", []))
         return "?ok=" + ("added_details" if queued else "choices")
+
+    def answer(self, _source, fields):
+        case_id = int(fields["case"][0])
+        if not fields.get("detail"):
+            return self.case_page(case_id, "").replace("broker?", "broker?error=no_details&")
+        automation.send_answer(case_id, fields["detail"], fields["signature"][0])
+        return self.case_page(case_id, "added_details")
 
     def remind(self, _source, fields):
         queued = automation.remind(fields.get("remind", []), fields.get("shown", []))

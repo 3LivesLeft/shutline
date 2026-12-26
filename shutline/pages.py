@@ -40,7 +40,7 @@ MESSAGES = {
     "cancelled": "That email won’t be sent.", "paused": "Sending is paused.", "resumed": "Sending is on again.",
     "mail_saved": "Mail settings saved.", "test_ok": "Both checks passed. Your email is working.",
     "added": "Added.", "auto_on": "Done. Shutline takes it from here.", "restored": "Added back. Shutline will contact them shortly.", "undone": "Undone. Tell us what they said.", "reminded": "Approved. Your reminders will be sent in the background.", "waiting": "OK. Shutline will check again in two weeks.",
-    "reminder_cancelled": "That reminder won’t be sent.", "added_details": "Approved. Your new details will be sent in the background.",
+    "reminder_cancelled": "That reminder won’t be sent.", "added_details": "Approved. Those details will be sent in the background.",
     "cancel_addition": "Those details won’t be sent to this broker.", "saved_more": "Your details are saved. Choose who should get the new ones.", "sent": "Sent.", "suggest_on": "Suggested outcomes are on.", "suggest_off": "Suggested outcomes are off.",
 }
 ERRORS = {
@@ -48,6 +48,7 @@ ERRORS = {
     "details": "Check your details. Each email address and phone number needs its own line, with up to 10 of each.",
     "stale": "The messages changed since you opened this page. Check them again below. Nothing was sent.",
     "nothing": "Tick at least one broker to start.",
+    "no_details": "Tick at least one detail to send.",
     "check_network": "Couldn’t reach your mailbox. Shutline will try again in 15 minutes.",
     "check_auth": "Your email provider didn’t let Shutline in. Reconnect your email.",
     "uncertain": "Shutline couldn’t confirm that the email was sent. It won’t try again.",
@@ -151,7 +152,7 @@ def setup_page(number, name, content, query):
 <main id="main" class="{"" if number == 3 else "slim"}">{notice(query)}{content}</main>''')
 
 
-EXTRA_HELP = {"other_emails": "Other email addresses", "phones": "Phone numbers", "other_names": "Other names you’ve used", "addresses": "Postal addresses"}
+EXTRA_HELP = {"other_emails": "Other email addresses", "phones": "Phone numbers", "other_names": "Other names you’ve used", "addresses": "Postal addresses", "handles": "Social media handles or profile links"}
 
 
 CHECKS = {
@@ -161,8 +162,11 @@ CHECKS = {
 
 
 def detail_fields(profile):
+    # Details saved before this choice existed keep going to every broker.
+    back = profile["ask"] if "ask" in profile else [key for key in store.KEPT_BACK if not profile.get(key)]
     extras = "".join(
-        f'<label>{label}<textarea name="{key}" rows="{max(2, len(profile.get(key, ())))}" maxlength="2100"{CHECKS.get(key, "")}>{e(chr(10).join(profile.get(key, ())))}</textarea></label>'
+        f'''<div class="extra"><label>{label}<textarea name="{key}" rows="{max(2, len(profile.get(key, ())))}" maxlength="2100"{CHECKS.get(key, "")}>{e(chr(10).join(profile.get(key, ())))}</textarea></label>
+<label class="tick"><input type="checkbox" name="share_{key}" value="yes"{" checked" if key not in back else ""}>Send to every broker<span class="hidden">: {label.lower()}</span></label></div>'''
         for key, label in EXTRA_HELP.items())
     region = profile.get("region", "")
     options = "".join(
@@ -176,7 +180,7 @@ def detail_fields(profile):
 <label>Country<select name="region" autocomplete="country" required aria-describedby="country-help"><option value="">Choose your country</option>{options}</select></label>
 <p class="help" id="country-help">This decides which brokers we show you.</p>
 <details class="more"{" open" if any(profile.get(key) for key in EXTRA_HELP) else ""}><summary>Other details (optional)</summary><div class="fields">
-<p class="small">Brokers may hold an old email address or name. Everything you add here goes in the messages to brokers, so add only what you’re happy to share. Put each one on its own line.</p>
+<p class="small">Brokers may hold an old email address or name. Tick “Send to every broker” to put a detail in every request. Leave it unticked and Shutline keeps it until a broker asks for more. Then you choose what to send. Put each one on its own line.</p><input type="hidden" name="share_shown" value="1">
 {extras}</div></details>'''
 
 
@@ -285,7 +289,7 @@ def setup_email(attempt, options, mailbox, profile, query):
 
 DOES = ("Sends your requests, and contacts new brokers we add for your country", "Reads replies to those requests, on this device only",
         "Records each outcome, and you can undo it", "Sends one reminder if there’s no answer after 30 days",
-        "Shares any details you add later with brokers that have an open request",
+        "Shares details you marked “Send to every broker”, including any you add later",
         "Asks again about once a year, because brokers can collect your data again")
 
 
@@ -346,7 +350,7 @@ def approval_form(brokers, profile, options, setup, tracked=0):
     place = e(directory.country(profile["region"]))
     lists, adverts = "", sum(bool(broker.get("advertising")) for broker in brokers)
     if adverts:
-        lists += advertising_choice(True, f"{adverts} of these companies {'uses' if adverts == 1 else 'use'} data about people to target adverts. Untick to leave {'it' if adverts == 1 else 'them all'} out.")
+        lists += advertising_choice(True, f"{adverts} of these companies {'uses' if adverts == 1 else 'use'} data about people to target adverts. Asking them to stop means sending them your email address, and some may not be able to find you. Untick to leave {'it' if adverts == 1 else 'them all'} out.")
     if emails:
         lists += f'<section><h2>{"We’ll email these" if len(emails) > 1 else "We’ll email"} <span data-count>{len(emails)}</span></h2><ul class="card rows ticks">{"".join(emails)}</ul></section>'
     if forms:
@@ -443,6 +447,11 @@ def needs_list(view):
             symbol, label, url = "clock", "Review reminder" + ("s" if count > 1 else ""), "./reminders"
             heading = f"No answer from {first} yet" if count == 1 else f"No answer from {count} brokers yet"
             text = "It’s been a while. Send a polite reminder?"
+        elif kind == "offers":
+            following, count = need["cases"][0], len(need["cases"])
+            symbol, label, url = "mail", "Take a look", case_url(following)
+            heading = f"{e(following['company'])} can look again" if count == 1 else f"{count} brokers can look again"
+            text = "They found nothing, but may with other details. You choose what to send." + ("" if count == 1 else f" Next: {e(following['company'])}.")
         elif kind == "checks":
             following = need["cases"][0]
             symbol, label, url = "clock", "Open the next one", case_url(following)
@@ -534,6 +543,8 @@ EVENTS = {
     "undone": ("you", "You undid the outcome for {0}", "You undid the outcome"),
     "automatic_on": ("ok", "You let Shutline do the rest", "You let Shutline do the rest"),
     "automatic_off": ("you", "You asked Shutline to check with you first", "You asked Shutline to check with you first"),
+    "answer_approved": ("ok", "You chose more details to send to {0}", "You chose more details to send"),
+    "keep_private": ("x", "You didn’t send {0} more details", "You decided not to send more details"),
     "addition_approved": ("ok", "You approved sending more details to {0}", "You approved sending more details"),
     "addition_sent": ("send", "Your new details were sent to {0}", "New details sent"),
     "addition_uncertain": ("you", "We couldn’t confirm your new details reached {0}", "We couldn’t confirm the new details were sent. Shutline won’t send them again"),
@@ -665,11 +676,31 @@ def outcome_choices(case, legend):
 def follow_up_card(case):
     """Details added after the request was sent."""
     if any(item["state"] == "queued" for item in case["additions"]):
-        return f'''<section class="card focus"><h2>New details waiting to send</h2><p>Your approved follow-up goes out in the background.</p>
+        return f'''<section class="card focus"><h2>More details waiting to send</h2><p>Your approved follow-up goes out in the background.</p>
 {form(f'<input type="hidden" name="case" value="{case["id"]}">' + button("Don’t send this", "step", "cancel_addition", ""))}</section>'''
     if case["addition"]:
         return '<section class="card focus"><h2>Share your new details?</h2><p>You added details after this request was sent.</p><a class="button primary" href="./more">Review</a></section>'
     return ""
+
+
+def answer_card(case):
+    """Let the user pick which saved details to send when a broker asks. The card is the message, so nothing is hidden."""
+    if not case["answer"] or case["status"] == "No data held" and not case["applied"]:
+        return ""
+    sender, recipient, subject, lines = case["answer"]
+    before, after = case["answer_text"]
+    private = form(f'<input type="hidden" name="case" value="{case["id"]}">' + button("Don’t send any", "step", "keep_private", "")) if case["offer"] else ""
+    if not lines:
+        inside = '<p>This broker already has every detail you’ve saved. Add more in Settings and they’ll appear here.</p><a class="button" href="./settings#details">Add details</a>'
+    else:
+        ticks = "".join(f'<li><label class="tick"><input type="checkbox" name="detail" value="{e(line)}"><span>{e(line)}</span></label></li>' for line in lines)
+        inside = f'''<p>{"They found nothing with what you’ve sent, but offered to look again. " if case["offer"] else ""}Tick only what {"you’re happy to share" if case["offer"] else "they asked for"}. Nothing is sent until you press the button.</p>{form(f'''<input type="hidden" name="case" value="{case["id"]}"><input type="hidden" name="signature" value="{case["answer_key"]}">
+<dl class="envelope"><div><dt>From</dt><dd>{e(sender)}</dd></div><div><dt>To</dt><dd>{e(recipient)}</dd></div><div><dt>Subject</dt><dd>{e(subject)}</dd></div></dl>
+<div class="message"><p>{e(before)}</p><fieldset><legend class="hidden">Details to send</legend><ul class="picklist">{ticks}</ul></fieldset><p>{e(after)}</p></div>{button("Send these details", "do", "answer", "")}''')}{private}'''
+    body = f'''{inside}<p class="small">Shutline can’t send ID, such as a passport. If they want that, reply from your inbox and share as little as possible.</p>'''
+    if case["offer"] or case["status"] == "Action needed":
+        return f'''<section class="card{" focus" if case["offer"] else ""}"><h2>{"They can look again" if case["offer"] else "Send them more details"}</h2>{body}</section>'''
+    return f'''<details class="card"><summary><h2>Send them more details</h2></summary>{body}</details>'''
 
 
 def reply_details(reply):
@@ -686,11 +717,11 @@ def reply_details(reply):
 
 def copy_card(case, profile):
     """The user's own details next to a form, so that they only need to paste."""
-    if case["status"] != "Action needed" or not profile:
+    if case["status"] != "Action needed" or not profile or any(item["state"] == "queued" for item in case["additions"]):
         return ""
     first, last = profile["first_name"], profile["last_name"]
     details = [("First name", first), ("Last name", last), ("Full name", f"{first} {last}"), ("Email", profile["email"]),
-               ("Country", directory.country(profile["region"])), *(line.split(": ", 1) for line in directory.extra_lines(profile))]
+               ("Country", directory.country(profile["region"])), *(line.split(": ", 1) for line in directory.extra_lines(profile, everything=True))]
     items = "".join(f'''<li><span class="grow"><small>{e(label)}</small><strong>{e(value)}</strong></span>
 <button type="button" class="small-button" data-copy="{e(value)}" hidden><span data-label>Copy</span><span class="hidden"> {e(label.lower())}: {e(value)}</span></button></li>''' for label, value in details)
     return f'''<section class="card"><h2>Your details to paste</h2><p class="small">Share only what the form asks for.</p><ul class="rows copy">{items}</ul></section>'''
@@ -702,7 +733,7 @@ def applied_card(case):
     if not reply:
         return ""
     more = ("<p>They offered to search again if you send other details, such as another email address or a link to your profile. "
-            "That’s up to you. Shutline hasn’t sent any.</p>") if reply["suggestion"]["outcome"] == "no_data" and reply["suggestion"].get("asks_details") else ""
+            "That’s up to you.</p>") if reply["suggestion"]["outcome"] == "no_data" and reply["suggestion"].get("asks_details") else ""
     return f'''<section class="card"><h2>What Shutline understood</h2><p>{e(OUTCOMES[reply["suggestion"]["outcome"]][0])}.</p>
 <blockquote class="message">“{e(reply["suggestion"]["quote"])}”</blockquote>{more}{reply_details(reply)}
 <p class="small">Simple rules on this device matched this sentence. If that’s wrong, undo it and tell us what they said.</p>{form(button("Undo", "undo", reply["id"], ""))}</section>'''
@@ -729,7 +760,7 @@ Look for “{directory.SUBJECT}” in your Sent folder.</p>{step("was_sent", "Ye
         label, target = OUTCOMES[suggestion["outcome"]]
         accept = {"Deleted": "Yes, mark as deleted", "Suppressed": "Yes, marketing is stopped", "No data held": "Yes, no data held",
                   "Refused": "Yes, they refused", "Action needed": "Yes, show me what to do"}.get(target, "Yes, keep waiting")
-        asks = "<p><strong>This reply mentions providing details.</strong> Shutline hasn’t sent any. Check what’s needed before you share anything.</p>" if suggestion["asks_details"] else ""
+        asks = "<p><strong>This reply mentions providing details.</strong> Shutline hasn’t sent any. You can choose what to send below.</p>" if suggestion["asks_details"] else ""
         return f'''<section class="card focus"><div><p class="small">Suggested outcome</p><h2>{e(label)}</h2></div>{found}
 <blockquote class="message">“{e(suggestion["quote"])}”</blockquote>{asks}<p class="small">Simple rules on this device matched this sentence. Read the full email in your inbox if you’re unsure.</p>
 {form(button(accept, "triage_accept", latest["id"]))}{form(button("No, that’s not right", "triage_dismiss", latest["id"], ""))}</section>'''
@@ -749,9 +780,11 @@ Look for “{directory.SUBJECT}” in your Sent folder.</p>{step("was_sent", "Ye
             why = "Your email couldn’t be delivered, so use their official page." if case["delivery"] == "rejected" else e((broker or {}).get("guidance", "Fill in the form on their official page."))
             return f'''<section class="card focus"><h2>Fill in their form</h2><p>{why}</p>{asks}{opening}{step("form_sent", "I’ve sent the form", "")}{search}
 <p class="small">Only give details you’re happy to share. Shutline never fills in forms for you.</p></section>'''
+        if any(item["state"] == "queued" for item in case["additions"]):
+            return ""
         guidance = f"<p>{e(broker['guidance'])}</p>" if broker and not broker.get("email") else ""
-        return f'''<section class="card focus"><h2>They need something from you</h2><p>Read their email in your inbox and reply there, or use their official page.</p>{guidance}{opening}{step("replied", "I’ve dealt with it", "")}
-<p class="small">Shutline never sends extra personal details for you. Share only what’s needed.</p></section>'''
+        return f'''<section class="card focus"><h2>They need something from you</h2><p>Read their email in your inbox. {"If they want more details to find you, you can send them below. Otherwise, reply" if case["answer"] else "Reply"} there or use their official page.</p>{guidance}{opening}{step("replied", "I’ve dealt with it", "")}
+<p class="small">Shutline never answers this by itself. Share only what’s needed.</p></section>'''
     if case["late"] == "remind":
         return f'''<section class="card focus"><h2>No answer yet</h2><p>{late_text(case)} Look in your inbox and spam folder first. If there’s nothing, send a reminder.</p>
 {form(f'<input type="hidden" name="remind" value="{reminder_key(case)}">' + message_box(*case["proposal"]) + button("Send this reminder", "do", "remind"), "./reminders")}
@@ -859,8 +892,8 @@ def broker_page(broker, case, events, earlier, approval, pending, profile, optio
 <p>{tag(state, case["status"] if case else "")} {e(broker["listing_type"]) if broker else "Added by you"}</p></div>'''
     main, side = "", ""
     if case:
-        main += ("" if automatic and case["status"] == "Sent" and case["addition"] else follow_up_card(case)) + task_card(case) + copy_card(case, profile) + applied_card(case) + repeat_card(case)
-        if not case["email"] and case["group"] not in ("completed", "refused", "closed") and directory.extra_lines(profile):
+        main += ("" if automatic and case["status"] == "Sent" and case["addition"] else follow_up_card(case)) + task_card(case) + answer_card(case) + copy_card(case, profile) + applied_card(case) + repeat_card(case)
+        if not case["email"] and case["group"] not in ("completed", "refused", "closed") and directory.extra_lines(profile, everything=True):
             main += '<section class="card"><h2>Your other details</h2><p>You’ve added other emails, phone numbers, names or addresses. This form may need a separate request for each one.</p></section>'
         side += timeline(case, events, earlier)
     elif automatic and pending:
@@ -885,7 +918,7 @@ def broker_page(broker, case, events, earlier, approval, pending, profile, optio
         sent = case["reminder"]
         main += f'''<section class="card"><h2>{"Approved" if sent["state"] == "queued" else "Your"} reminder</h2>{message_box(sent["sender"], sent["recipient"], sent["subject"], sent["body"])}</section>'''
     for item in case["additions"] if case else ():
-        main += f'''<section class="card"><h2>{"Approved follow-up" if item["state"] == "queued" else "Details you added"}</h2>{message_box(item["sender"], item["recipient"], item["subject"], item["body"])}</section>'''
+        main += f'''<section class="card"><h2>{"Approved follow-up" if item["state"] == "queued" else "Details you sent"}</h2>{message_box(item["sender"], item["recipient"], item["subject"], item["body"])}</section>'''
     if broker:
         checked = date.fromisoformat(broker["checked"])
         side += f'''<section class="card"><h2>About this broker</h2><p class="small">{e(broker.get("relevance", broker["guidance"]))} Being listed here doesn’t mean it holds your data.</p>
@@ -906,9 +939,9 @@ def settings_page(profile, options, mailbox, view, suggest, checked, skipped, qu
         account = '<p>Shutline can’t send or check replies until you connect.</p><a class="button primary" href="./email">Connect your email</a>'
     again = f'''<input type="hidden" name="repeat_shown" value="1"><label class="choice"><input type="checkbox" name="repeat" value="yes"{" checked" if view["repeats"] else ""}><span><strong>Ask again every 12 months</strong>
 <small>Brokers can collect your data again after they delete it.</small></span></label>'''
-    adverts = advertising_choice(view["advertising"], "These use data about people to target adverts. If you turn them off, unsent requests to them stop. They still count as not confirmed in your removal score.")
+    adverts = advertising_choice(view["advertising"], "These use data about people to target adverts. Asking them to stop means sending them your email address, and some may not be able to find you. If you turn them off, unsent requests stop, but they still count in your removal score.")
     toggle = form(mode_choice(view["automatic"], suggest) + again + adverts + button("Save", "do", "suggestions", ""), "./settings", "fields") if mailbox else ""
-    changes = "Shutline uses these from now on. Anything new under “Other details” is sent to brokers with an open request." if view["automatic"] else "If you change these, unsent messages stop and Shutline asks you to approve them again."
+    changes = "Shutline uses these from now on. Anything new that you send to every broker also goes to those with an open request." if view["automatic"] else "If you change these, unsent messages stop and Shutline asks you to approve them again."
     left_out = f'<p class="small">{plural(skipped, "broker")} left out. <a href="./brokers">See the list</a></p>' if skipped else ""
     return shell("Settings", "Settings", title("Settings") + f'''<div class="settings"><section class="card" id="details"><h2>My details</h2>
 <p class="small">{changes}</p>{form(detail_fields(profile) + button("Save my details", "do", "save_details"), "./settings", "fields")}</section>
