@@ -53,6 +53,8 @@ With **Do it all for me** on, which is the default during setup, you only step i
 
 Where a broker accepts requests by email, Shutline emails it. For the others, the form task has the official link and **Copy** buttons for your details. Shutline doesn't fill in forms, because many have a check that you're human. For some public listings there is also a **Check for yourself** link, so you can skip the form if you're not listed. Shutline doesn't search for you.
 
+**Removal score** on Home is the share of listed brokers for your country that confirmed in the last 12 months that they deleted your data, hold none or won't use it for marketing. Brokers you left out count as not confirmed. It isn't a measure of everything about you online, because Shutline doesn't search for you.
+
 **Needs you** lists the rest: forms, ID checks, confirmation links, replies it can't understand and brokers that still haven't answered two weeks after a reminder.
 
 If you'd rather decide each step, choose **Ask me first** under **Settings → Automation**. Shutline then shows every message for approval and only suggests outcomes. If your details, the wording, the recipient or your sending address changes, it asks again.

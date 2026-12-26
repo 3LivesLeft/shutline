@@ -586,9 +586,13 @@ def home(view, chart_days, rows, existing, version, query):
         breakdown = '<p class="soft">No outcomes yet. Replies often take a few weeks, so a quiet start is normal.</p>'
     numbers = "".join(f"<div><dt>{label}</dt><dd>{value}</dd></div>" for label, value in (
         ("Sent", view["sent"]), ("In progress", view["progress"]), ("Completed", view["completed"]), ("Needs you", len(view["needs"]))))
+    confirmed, brokers = view["score"]
+    score = (f"{confirmed} of {plural(brokers, 'broker')} for your country {'has' if confirmed == 1 else 'have'} confirmed in the last 12 months that they deleted your data, "
+             "hold none or won’t use it for marketing. Brokers you left out count as not confirmed. "
+             "This covers only the brokers Shutline lists, not everything about you online.") if brokers else "Add your details to see your removal score."
     heading, text = headline(view)
     return shell("Home", "Home", f'''{title(heading, text)}<div class="home"><div class="area-needs">{needs_list(view)}</div>
-<section class="card numbers" aria-label="Your requests in numbers">{charts.ring(view["completed"], view["total"])}<dl>{numbers}</dl></section>
+<section class="card numbers" aria-label="Your requests in numbers">{charts.ring(confirmed, brokers)}<div class="figures"><dl>{numbers}</dl><p class="small">{score}</p></div></section>
 <div class="area-chart">{over_time}</div><div class="area-side"><div class="area-sending">{sending_card(view)}</div>
 <section class="card area-outcomes"><h2>Outcomes so far</h2>{breakdown}</section></div></div>{activity(rows, existing)}''', query, version)
 

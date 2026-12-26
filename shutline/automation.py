@@ -759,6 +759,18 @@ def load_cases(db):
     return cases
 
 
+def removal_score(db, cases, region):
+    """(confirmed, brokers): how many brokers for the country have confirmed that they deleted the data, hold none or won't
+    use it for marketing. Left-out brokers count as unconfirmed. An answer counts until it is time to ask again."""
+    if not region:
+        return 0, 0
+    brokers = {broker["id"] for broker in directory.for_region(region)}
+    due, now = repeat_due(db), datetime.now(timezone.utc)
+    confirmed = {case["broker"]["id"] for case in cases
+                 if case["broker"] and case["status"] in DONE and (case["id"] not in due or due[case["id"]] > now)}
+    return len(confirmed & brokers), len(brokers)
+
+
 def overview(db):
     cases = [case for case in load_cases(db) if case["group"] != "draft"]
     groups = Counter(case["group"] for case in cases)
@@ -804,7 +816,7 @@ def overview(db):
         "waiting": groups["waiting"] + follow_ups, "completed": groups["completed"], "refused": groups["refused"], "closed": groups["closed"],
         "paused": bool(store.get_state(db, "paused")), "retrying": problem.get("kind") == "later",
         "blocked": not store.can_send(options) or problem.get("kind") in ("auth", "sender"),
-        "outcomes": Counter(case["status"] for case in cases),
+        "outcomes": Counter(case["status"] for case in cases), "score": removal_score(db, cases, profile.get("region")),
     }
 
 

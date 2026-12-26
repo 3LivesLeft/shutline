@@ -1419,6 +1419,28 @@ class Automatic(LateReplies):
     def rows(self):
         return self.sql("SELECT id, status, replaced_by FROM cases WHERE broker_id = 'cognism-uk' ORDER BY id")
 
+    def score(self):
+        with store.connect() as db:
+            return automation.overview(db)["score"]
+
+    def test_the_removal_score_counts_recent_confirmations(self):
+        total = len(directory.for_region("GB"))
+        self.begin()
+        self.assertEqual(self.score(), (0, total))  # Brokers left out still count in the total.
+        self.reply(5, "We have deleted your data.")
+        self.check()
+        self.assertEqual(self.score(), (1, total))
+        self.assertIn(f"1 of {total} brokers for your country has confirmed", self.request())
+        self.request("settings", suggest="auto", repeat_shown="1")  # An old answer expires even when repeats are off.
+        self.age(364)
+        self.assertEqual(self.score(), (1, total))
+        self.age(2)
+        self.assertEqual(self.score(), (0, total))
+
+    def test_a_refusal_does_not_raise_the_removal_score(self):
+        self.finished(1, "We have refused your request.")
+        self.assertEqual(self.score()[0], 0)
+
     def test_a_finished_request_is_repeated_once_after_a_year(self):
         self.finished(362)
         automation.drain_one()
@@ -1585,17 +1607,13 @@ class Charts(unittest.TestCase):
         chart = charts.over_time([day(5), day(5), day(9)], [day(12)], day(20))
         self.assertIn("3 sent and 1 completed", chart)
         self.assertIn('<th scope="row">12 Jan</th><td>3</td><td>1</td>', chart)
-        self.assertIn('class="dot sent"', chart)
+        self.assertIn("H", re.search(r'class="line completed" d="([^"]*)"', chart)[1])  # Stepped, so nothing is implied between days.
 
-    def test_the_smooth_line_never_shows_a_total_that_was_not_reached(self):
-        points = [(0, 100), (10, 100), (12, 60), (50, 58), (51, 10), (90, 10)]
-        numbers = [float(n) for n in re.findall(r"[\d.]+", charts.smooth(points))]
-        curve = list(zip(numbers[::2], numbers[1::2]))
-        self.assertEqual(curve[::3], points)
-        for i in range(len(points) - 1):  # A curve stays within its control points.
-            (x0, y0), (x1, y1) = points[i], points[i + 1]
-            for x, y in curve[3 * i:3 * i + 4]:
-                self.assertTrue(x0 <= x <= x1 and y1 <= y <= y0, (x, y))
+    def test_the_score_only_reaches_100_when_every_broker_has_confirmed(self):
+        self.assertIn(">99%<", charts.ring(199, 200))
+        self.assertIn(">100%<", charts.ring(200, 200))
+        self.assertIn(">0%<", charts.ring(0, 20))
+        self.assertIn("not available", charts.ring(0, 0))
 
 
 class Directory(unittest.TestCase):
