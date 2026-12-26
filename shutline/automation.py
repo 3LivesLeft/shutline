@@ -29,6 +29,7 @@ FAILED = re.compile(r"fail|undeliver|returned|not (?:be )?delivered|rejected", r
 DELAYED = re.compile(r"delay|warning", re.I)
 REPEAT = (*DONE, "No reply")
 ADD_TO = ("Sent", "No reply", *DONE)  # Requests that can take more details.
+ANSWER_TO = ("Action needed", *ADD_TO)  # Requests where the user can answer a question from the broker.
 # Reply outcomes and the status each one suggests. An acknowledgement leaves the status alone.
 OUTCOMES = {
     "acknowledged": ("They received your request", None),
@@ -232,18 +233,31 @@ def hold_changed(db, details_changed=False):
         if details_changed or tuple(approved) != reminder(db, case_id):
             db.execute("DELETE FROM reminders WHERE case_id = ?", (case_id,))
             store.log(db, "reminder_held", case_id)
-    for row_id, case_id, *approved in db.execute("SELECT id, case_id, sender, recipient, subject, body FROM additions WHERE state = 'queued'").fetchall():
-        if details_changed or tuple(approved) != addition(db, case_id):
+    for row_id, case_id, asked, *approved in db.execute("SELECT id, case_id, asked, sender, recipient, subject, body FROM additions WHERE state = 'queued'").fetchall():
+        if asked:  # The user picked these, so only a change to one of them or to an address matters.
+            now = answer(db, case_id)
+            if now and tuple(approved[:3]) == now[:3] and approved[3] == answer_body(db, case_id, [x for x in now[3] if x in approved[3].splitlines()]):
+                continue
+        if asked or details_changed or tuple(approved) != addition(db, case_id):
             db.execute("DELETE FROM additions WHERE id = ?", (row_id,))
             store.log(db, "addition_held", case_id)
+
+
+def _in_messages(profile):
+    """The details that every message is built from."""
+    return [profile.get(key) for key in store.PROFILE_FIELDS], directory.extra_lines(profile)
 
 
 def save_details(fields):
     with store.connect(write=True) as db:
         before = store.read_profile(db)
         store.save_profile(db, fields)
-        if before and before != store.read_profile(db):  # This includes the optional details.
+        after = store.read_profile(db)
+        if before and _in_messages(before) != _in_messages(after):
             hold_changed(db, details_changed=True)
+        elif before:
+            hold_changed(db)
+        if before and {**before, "ask": store.kept_back(before)} != {**after, "ask": store.kept_back(after)}:
             store.log(db, "details_changed")
 
 
@@ -534,6 +548,8 @@ def finish_task(case_id, step):
         elif step == "listed_again" and status in REPEAT and broker.get("search"):
             if not db.execute("SELECT 1 FROM cases WHERE id = ? AND replaced_by IS NOT NULL", (case_id,)).fetchone():
                 _add_form(db, broker, "listed_again")
+        elif step == "keep_private":
+            store.log(db, "keep_private", case_id)
         elif step == "repeat_off" and broker:
             db.execute("INSERT OR IGNORE INTO skipped_brokers VALUES (?)", (broker["id"],))
         elif step == "repeat_on" and broker:
@@ -547,7 +563,9 @@ def finish_task(case_id, step):
                 if is_automatic(db):  # Otherwise it would be queued again straight away.
                     store.log(db, "waiting", case_id)
         elif step == "cancel_addition":
-            if db.execute("UPDATE additions SET state = 'skipped' WHERE case_id = ? AND state = 'queued'", (case_id,)).rowcount:
+            stopped = db.execute("DELETE FROM additions WHERE case_id = ? AND state = 'queued' AND asked = 1", (case_id,)).rowcount
+            stopped += db.execute("UPDATE additions SET state = 'skipped' WHERE case_id = ? AND state = 'queued'", (case_id,)).rowcount
+            if stopped:
                 store.log(db, "addition_cancelled", case_id)
 
 
@@ -630,8 +648,7 @@ def remind(approvals, shown):
 def addition(db, case_id):
     """A follow-up with only the details this broker has not had, as (sender, recipient, subject, body), or None."""
     options, profile = store.smtp_options(db), store.read_profile(db)
-    lines = directory.extra_lines(profile)
-    if not lines or not store.can_send(options):
+    if not directory.extra_lines(profile) or not store.can_send(options):
         return None
     row = db.execute(
         f"""SELECT c.email, c.broker_id, a.subject, a.body FROM cases c JOIN deliveries d ON d.case_id = c.id
@@ -645,21 +662,78 @@ def addition(db, case_id):
         recipient = directory.BROKERS.get(broker_id, {}).get("email")
         if not recipient:
             return None
+    broker = directory.BROKERS.get(broker_id)
     told = set((original or "").splitlines())
     for (body,) in db.execute("SELECT body FROM additions WHERE case_id = ? AND state != 'queued'", (case_id,)):
         told.update(body.splitlines())
-    lines = [line for line in lines if line not in told]
+    lines = [line for line in directory.extra_lines(profile, broker) if line not in told]
     if not lines:
         return None
+    name = "" if broker and broker.get("email_only") else f"Name: {profile['first_name']} {profile['last_name']}\n"
     body = (f"Hello,\n\nI sent you a personal data removal request{_sent_on(db, case_id)}. "
             "Please also apply it to any records that match the details below.\n\n"
-            f"Name: {profile['first_name']} {profile['last_name']}\nEmail: {profile['email']}\n" + "\n".join(lines) + "\n\nThank you.")
+            f"{name}Email: {profile['email']}\n" + "\n".join(lines) + "\n\nThank you.")
     return address(options["smtp_sender"]), address(recipient), f"Re: {subject or directory.SUBJECT}", body
 
 
-def _queue_addition(db, case_id, state, message):
-    db.execute("INSERT INTO additions (case_id, state, sender, recipient, subject, body, approved_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-               (case_id, state, *message, store.now()))
+def _queue_addition(db, case_id, state, message, asked=0):
+    db.execute("INSERT INTO additions (case_id, state, sender, recipient, subject, body, approved_at, asked) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+               (case_id, state, *message, store.now(), asked))
+
+
+# Answering a broker that asks for more details. Only the user can start this, even when Shutline handles everything else.
+
+def answer(db, case_id):
+    """Where an answer would go and every saved detail this broker has not had, as (sender, recipient, subject, lines), or None."""
+    options, profile = store.smtp_options(db), store.read_profile(db)
+    row = db.execute(
+        f"""SELECT c.email, c.broker_id, a.subject, a.body FROM cases c JOIN deliveries d ON d.case_id = c.id
+            LEFT JOIN approvals a ON a.case_id = c.id
+            WHERE c.id = ? AND c.is_test = 0 AND c.replaced_by IS NULL AND c.status IN ({','.join('?' * len(ANSWER_TO))})
+            AND d.state = 'accepted' AND d.message_id IS NOT NULL""", (case_id, *ANSWER_TO)).fetchone()
+    if not row or not profile or not store.can_send(options):
+        return None
+    recipient, broker_id, subject, original = row
+    if broker_id:
+        recipient = directory.BROKERS.get(broker_id, {}).get("email")
+        if not recipient:
+            return None
+    told = set((original or "").splitlines())
+    for (body,) in db.execute("SELECT body FROM additions WHERE case_id = ? AND state NOT IN ('queued', 'skipped')", (case_id,)):
+        told.update(body.splitlines())
+    lines = [f"Name: {profile['first_name']} {profile['last_name']}", *directory.extra_lines(profile, everything=True)]
+    return address(options["smtp_sender"]), address(recipient), f"Re: {subject or directory.SUBJECT}", [line for line in lines if line not in told]
+
+
+def answer_parts(db, case_id):
+    """The text before and after the chosen details."""
+    return (f"Hello,\n\nHere are more details for the personal data removal request I sent you{_sent_on(db, case_id)}. "
+            "Please use them only to find my records.",
+            "If you find any, please apply my request to them and confirm the outcome.\n\nThank you.")
+
+
+def answer_body(db, case_id, lines):
+    before, after = answer_parts(db, case_id)
+    return f"{before}\n\n" + "\n".join(lines) + f"\n\n{after}"
+
+
+def send_answer(case_id, chosen, signature):
+    """Queue an answer with only the details the user ticked."""
+    with store.connect(write=True) as db:
+        if db.execute("SELECT 1 FROM additions WHERE case_id = ? AND state = 'queued'", (case_id,)).fetchone():
+            return  # A second click.
+        ready = answer(db, case_id)
+        if not ready:
+            raise Stale
+        *envelope, lines = ready
+        expected = fingerprint(f"answer-{case_id}", *envelope, answer_body(db, case_id, lines))
+        if not secrets.compare_digest(signature.encode(), expected.encode()) or not chosen or not set(chosen) <= set(lines):
+            raise Stale
+        _queue_addition(db, case_id, "queued", (*envelope, answer_body(db, case_id, [line for line in lines if line in chosen])), asked=1)
+        store.log(db, "answer_approved", case_id)
+        # The user has dealt with the reply. A result that Shutline recorded stays until the answer is sent.
+        db.execute("""UPDATE replies SET suggestion = NULL, triage_state = 'reviewed'
+                      WHERE case_id = ? AND (triage_state IS NULL OR triage_state NOT IN ('reviewed', 'applied'))""", (case_id,))
 
 
 def add_details(approvals, shown):
@@ -721,7 +795,7 @@ def _send_follow_up(options, table, row_id, case_id, _sender, recipient, subject
         if result == "sent":
             store.set_state(db, "mail_problem", None)
             if table == "additions":  # There is something new to answer, so a finished request is open again.
-                db.execute(f"UPDATE cases SET status = 'Sent' WHERE id = ? AND status IN ({','.join('?' * len(ADD_TO))})", (case_id, *ADD_TO))
+                db.execute(f"UPDATE cases SET status = 'Sent' WHERE id = ? AND status IN ({','.join('?' * len(ANSWER_TO))})", (case_id, *ANSWER_TO))
 
 
 def _wait_ends(started, extended, sent_reminder):
@@ -755,8 +829,9 @@ def load_cases(db):
     reminders = {row[0]: dict(zip(("state", "sender", "recipient", "subject", "body", "approved_at"), row[1:])) for row in db.execute(
         "SELECT case_id, state, sender, recipient, subject, body, approved_at FROM reminders")}
     additions = {}
-    for case_id, *values in db.execute("SELECT case_id, state, sender, recipient, subject, body FROM additions WHERE state != 'skipped' ORDER BY id"):
-        additions.setdefault(case_id, []).append(dict(zip(("state", "sender", "recipient", "subject", "body"), values)))
+    for case_id, *values in db.execute("SELECT case_id, state, sender, recipient, subject, body, asked FROM additions WHERE state != 'skipped' ORDER BY id"):
+        additions.setdefault(case_id, []).append(dict(zip(("state", "sender", "recipient", "subject", "body", "asked"), values)))
+    private = {row[0] for row in db.execute("SELECT DISTINCT case_id FROM events WHERE kind = 'keep_private'")}
     started = dict(db.execute(
         f"""SELECT case_id, MAX(at) FROM events WHERE kind IN ({','.join('?' * len(WAIT_EVENTS))}) OR kind = 'status' AND detail = 'Sent'
             GROUP BY case_id""", WAIT_EVENTS))
@@ -789,11 +864,20 @@ def load_cases(db):
         queued = case["reminder"] and case["reminder"]["state"] == "queued"
         adding = any(item["state"] == "queued" for item in case["additions"])
         case["addition"] = None if adding or not by_email else addition(db, case_id)
+        found = (waiting or [applied or {}])[0].get("suggestion") or {}
+        wants = status == "Action needed" or bool(waiting) or case["applied"] and found.get("asks_details")
+        case["answer"] = answer(db, case_id) if wants and by_email and not adding else None
+        # They found nothing but offered to look again with other details, and there are some they have not had.
+        case["offer"] = status == "No data held" and bool(case["answer"] and case["answer"][3]) and case_id not in private
+        if case["answer"]:
+            *envelope, lines = case["answer"]
+            case["answer_text"] = answer_parts(db, case_id)
+            case["answer_key"] = fingerprint(f"answer-{case_id}", *envelope, answer_body(db, case_id, lines))
         if status == "Sent" and not waiting and not queued and not adding and not case["addition"] and ends and ends <= today and (looked or not by_email):
             case["proposal"] = None if case["reminder"] else reminder(db, case_id)
             case["late"] = "remind" if case["proposal"] else "check"
         case["group"] = (
-            "completed" if status in DONE else "refused" if status == "Refused" else "closed" if status == "No reply" and not waiting else "draft" if status == "Draft"
+            "progress" if status == "Action needed" and adding else "completed" if status in DONE else "refused" if status == "Refused" else "closed" if status == "No reply" and not waiting else "draft" if status == "Draft"
             else "needs" if status in ACTION_STATUSES or waiting or case["late"] else "waiting" if status == "Queued" else "progress"
         )
         cases.append(case)
@@ -847,6 +931,9 @@ def overview(db):
     needs += [{"kind": "case", "case": case} for case in waiting if len(forms) < 3 or case not in forms]
     if len(forms) > 2:  # Keep the list short: one item that leads to the next form.
         needs.append({"kind": "forms", "cases": forms})
+    offers = [case for case in cases if case["offer"]]
+    if offers:
+        needs.append({"kind": "offers", "cases": offers})
     if len(checks) > 2:
         needs.append({"kind": "checks", "cases": checks})
     follow_ups = sum(bool(case["reminder"]) and case["reminder"]["state"] == "queued" and case["status"] == "Sent" for case in cases)

@@ -10,7 +10,8 @@ from pathlib import Path
 
 DATA = Path("/data/shutline")
 PROFILE_FIELDS = ("first_name", "last_name", "email", "region")
-EXTRA_FIELDS = ("other_emails", "phones", "other_names", "addresses")  # Optional, one per line.
+EXTRA_FIELDS = ("other_emails", "phones", "other_names", "addresses", "handles")  # Optional, one per line.
+KEPT_BACK = ("phones", "addresses", "handles")  # Sent only when a broker asks, unless the user chooses otherwise.
 EXTRA_LIMIT = 10
 DONE = ("Deleted", "Suppressed", "No data held")
 # Settings from the Home Assistant app configuration, used until an account is saved in the app.
@@ -80,7 +81,16 @@ def save_profile(db, fields):
         values = _extra_values(key, fields.get(key, [""])[0], profile)
         if values:
             profile[key] = values
+    if "share_shown" in fields:
+        profile["ask"] = [key for key in EXTRA_FIELDS if fields.get(f"share_{key}") != ["yes"]]
+    else:
+        profile["ask"] = read_profile(db).get("ask", ["handles"])
     db.execute("INSERT OR REPLACE INTO profile (id, details) VALUES (1, ?)", (json.dumps(profile),))
+
+
+def kept_back(profile):
+    """The kinds of detail that wait until a broker asks. Versions before 0.15 sent every kind to every broker."""
+    return profile.get("ask", ["handles"])
 
 
 def _extra_values(key, text, profile):
@@ -157,6 +167,7 @@ def initialise():
             ("deliveries", "message_id", "TEXT"), ("replies", "suggestion", "TEXT"), ("replies", "triage_state", "TEXT"),
             ("replies", "sender", "TEXT"), ("replies", "received", "TEXT"), ("replies", "previous", "TEXT"),
             ("cases", "request_url", "TEXT"), ("cases", "is_test", "INTEGER NOT NULL DEFAULT 0"), ("cases", "broker_id", "TEXT"),
+            ("additions", "asked", "INTEGER NOT NULL DEFAULT 0"),  # 1 when the user picked these details to answer the broker.
             ("cases", "replaced_by", "INTEGER"),  # The newer request to the same broker. The old one stays as history.
         ):
             if column not in {row[1] for row in db.execute(f"PRAGMA table_info({table})")}:

@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from string import Formatter
 
-from store import address
+from store import address, kept_back
 
 SUBJECT = "Personal data removal request"
 EVERYWHERE = "*"
@@ -19,6 +19,7 @@ COUNTRIES = dict(_load("countries.json"))
 EXTRA_LABELS = {
     "other_emails": ("Other email", "other email address", "other email addresses"), "phones": ("Phone", "phone number", "phone numbers"),
     "other_names": ("Other name", "other name", "other names"), "addresses": ("Address", "postal address", "postal addresses"),
+    "handles": ("Social media", "social media handle", "social media handles"),
 }
 FIELD_NAMES = {"first_name": "name", "last_name": "name", "email": "email address", "region": "country"}
 
@@ -44,15 +45,18 @@ def for_case(broker_id, request_url):
     return next((b for b in BROKERS.values() if request_url and b["route"] == request_url), None)
 
 
-def extra_lines(profile):
-    """The optional details as they appear in a message, one per line."""
-    return [f"{label}: {value}" for key, (label, *_) in EXTRA_LABELS.items() for value in profile.get(key, ())]
+def extra_lines(profile, broker=None, everything=False):
+    """The optional details as they appear in a message, one per line. Kinds that wait until a broker asks are left out,
+    unless `everything` is wanted. Some brokers match only on email addresses, so they get nothing else."""
+    back = () if everything else kept_back(profile)
+    only = ("other_emails",) if (broker or {}).get("email_only") and not everything else EXTRA_LABELS
+    return [f"{label}: {value}" for key, (label, *_) in EXTRA_LABELS.items() if key in only and key not in back for value in profile.get(key, ())]
 
 
 def message(broker, profile):
     """Return (recipient, subject, body) exactly as they would be sent."""
     details = {**profile, "country": country(profile["region"])}
-    details["email"] = "\n".join([profile["email"], *extra_lines(profile)])  # Templates end a line with the email address.
+    details["email"] = "\n".join([profile["email"], *extra_lines(profile, broker)])  # Templates end a line with the email address.
     return address(broker["email"]), SUBJECT, broker["email_template"].format_map(details)
 
 

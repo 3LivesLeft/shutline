@@ -125,6 +125,8 @@ input[type=checkbox], input[type=radio] { width: 24px; height: 24px; min-height:
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 .ticks label { display: inline; font: inherit; }
 .approval:has([name=advertising]:not(:checked)) [data-advert] { display: none; }
+.tick { flex-direction: row; align-items: center; gap: .65rem; min-height: 44px; font-weight: 450; cursor: pointer; }
+.tick span:not(.hidden) { overflow-wrap: anywhere; }
 .ticks h3 { font-size: 1rem; }
 .ticks .grow { display: flex; flex-direction: column; gap: .3rem; }
 button, .button {

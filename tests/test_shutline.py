@@ -24,6 +24,7 @@ import automation
 import charts
 import directory
 import mail
+import pages
 import server
 import store
 import triage
@@ -1410,6 +1411,89 @@ class Automatic(LateReplies):
         self.assertIn("Shutline will contact them", self.request(restore="databroker-uk"))
         automation.drain_one()
         self.assertEqual(self.status("databroker-uk"), "Sent")
+
+    MORE = {"share_shown": "1", "share_other_emails": "yes", "other_emails": "old@example.test", "phones": "+44 20 7946 0000", "handles": "Instagram: @sam"}
+
+    def answer(self, *lines, **extra):
+        page = self.request("broker?id=cognism-uk")
+        case_id = self.sql("SELECT id FROM cases WHERE broker_id = 'cognism-uk'")[0][0]
+        return self.request(do="answer", case=case_id, detail=list(lines), signature=re.search(r'name="signature" value="(\w+)"', page)[1], **extra)
+
+    def test_kept_back_details_wait_until_the_user_picks_them(self):
+        self.DETAILS = {**self.DETAILS, **self.MORE}
+        self.begin()
+        body = self.send.call_args.args[3]
+        self.assertIn("Other email: old@example.test", body)
+        self.assertNotRegex(body, "7946|@sam")
+        self.reply(5, "Please provide your phone number so that we can find you.")
+        self.check()
+        self.assertEqual((self.status("cognism-uk"), self.send.call_count), ("Action needed", 1))
+        page = self.request("broker?id=cognism-uk")
+        self.assertIn("Send them more details", page)
+        self.assertNotIn('name="detail" value="Other email', page)  # They already have it.
+        self.assertNotRegex(page, r'name="detail"[^>]* checked')
+        self.assertIn("Tick at least one detail", self.answer())
+        self.assertIn("The messages changed", self.answer("Phone: 999"))
+        self.answer("Phone: +44 20 7946 0000")
+        self.assertIn("More details waiting to send", self.request("broker?id=cognism-uk"))
+        self.assertIn("Nothing needed from you", self.request())
+        automation.drain_one()
+        automation.drain_one()
+        self.assertEqual((self.status("cognism-uk"), self.send.call_count), ("Sent", 2))
+        self.assertIn("\nPhone: +44 20 7946 0000\n", self.send.call_args.args[3])
+        self.assertNotIn("@sam", self.send.call_args.args[3])
+        self.assertEqual(self.send.call_args.kwargs["reply_to"], self.sql("SELECT message_id FROM deliveries")[0][0])
+
+    def test_a_stopped_or_outdated_answer_is_not_sent_and_can_be_made_again(self):
+        self.DETAILS = {**self.DETAILS, **self.MORE}
+        case_id = self.begin()
+        self.reply(5, "Please provide your phone number so that we can find you.")
+        self.check()
+        self.answer("Phone: +44 20 7946 0000")
+        self.request(case=case_id, step="cancel_addition")
+        self.assertIn('value="Phone: +44 20 7946 0000"', self.request("broker?id=cognism-uk"))
+        self.answer("Phone: +44 20 7946 0000")
+        self.request("settings", do="save_details", **{**self.DETAILS, "handles": "Instagram: @new"})  # Not part of the answer.
+        self.assertEqual(self.sql("SELECT state FROM additions"), [("queued",)])
+        self.request("settings", do="save_details", **{**self.DETAILS, "phones": ""})
+        automation.drain_one()
+        self.assertEqual((self.send.call_count, self.status("cognism-uk")), (1, "Action needed"))
+
+    def test_a_broker_that_found_nothing_can_look_again(self):
+        self.DETAILS = {**self.DETAILS, **self.MORE}
+        case_id = self.begin()
+        self.reply(5, "We do not hold any data about you. If you have another email address, please send it to us and we will check again.")
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "No data held")
+        self.assertIn("can look again", self.request())
+        self.answer("Social media: Instagram: @sam")
+        automation.drain_one()
+        self.assertEqual((self.status("cognism-uk"), self.send.call_count), ("Sent", 2))
+        self.reply(6, "We do not hold any data about you. If you have another email address, please send it to us and we will check again.")
+        self.check()
+        self.assertIn("can look again", self.request())
+        self.request(case=case_id, step="keep_private")
+        self.assertNotIn("can look again", self.request())
+        self.assertEqual(self.status("cognism-uk"), "No data held")
+
+    def test_details_from_an_older_version_still_go_to_every_broker(self):
+        old = {"first_name": "Sam", "last_name": "Test", "email": "sam@example.org", "region": "GB", "phones": ["+44 20 7946 0000"]}
+        broker = directory.BROKERS["cognism-uk"]
+        self.assertIn("Phone: +44", directory.message(broker, old)[2])
+        page = pages.detail_fields(old)
+        self.assertIn('name="share_phones" value="yes" checked', page)
+        self.assertIn('name="share_addresses" value="yes">', page)
+
+    def test_brokers_that_match_on_email_get_only_email_addresses(self):
+        broker = {**directory.BROKERS["cognism-uk"], "email_only": True, "email_template": "Email: {email}\nCountry: {country}"}
+        with mock.patch.dict(directory.BROKERS, {"cognism-uk": broker}):
+            self.begin()
+            self.assertEqual(self.send.call_args.args[3], "Email: sam@example.org\nCountry: United Kingdom")
+            self.add_extra(**{**self.EXTRA, "other_names": "Former Name"})
+            automation.drain_one()
+            body = self.send.call_args.args[3]
+        self.assertIn("Other email: work@example.test", body)
+        self.assertNotRegex(body, "Phone|Name")
 
     def adverts(self):
         """Two advertising companies, one that takes email and one with a form."""
