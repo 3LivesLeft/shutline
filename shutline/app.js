@@ -53,7 +53,8 @@ const approval = document.querySelector("form.approval");
 if (approval) {
     const update = () => {
         const count = document.querySelector("[data-count]");
-        if (count) count.textContent = approval.querySelectorAll("[data-email]:checked").length;
+        if (count) count.textContent = [...approval.querySelectorAll("[data-email]:checked")]
+            .filter(tick => !tick.closest("[data-advert]") || approval.querySelector("[name=advertising]").checked).length;
     };
     approval.addEventListener("change", update);
     update();

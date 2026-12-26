@@ -128,6 +128,7 @@
       "GB"
     ],
     "listing_type": "Advertising data",
+    "advertising": true,
     "relevance": "LiveRamp links personal data so that companies can target advertising.",
     "guidance": "Under “Objection Request”, choose “As an individual”. LiveRamp recommends this over an erasure request if you want to stop marketing use.",
     "route": "https://liveramp.com/uk/privacy/your-rights",
@@ -142,6 +143,7 @@
       "AR"
     ],
     "listing_type": "Advertising data",
+    "advertising": true,
     "relevance": "LiveRamp links personal data so that companies can target advertising.",
     "guidance": "Use the contact or portal that LiveRamp lists for your country.",
     "route": "https://liveramp.com/privacy/",
@@ -157,6 +159,7 @@
       "BR"
     ],
     "listing_type": "Advertising data",
+    "advertising": true,
     "relevance": "LiveRamp links personal data so that companies can target advertising.",
     "guidance": "Use the contact or portal that LiveRamp lists for your country.",
     "route": "https://liveramp.com/privacy/",
@@ -172,6 +175,7 @@
       "FR"
     ],
     "listing_type": "Advertising data",
+    "advertising": true,
     "relevance": "LiveRamp links personal data so that companies can target advertising.",
     "guidance": "Use the contact or portal that LiveRamp lists for your country.",
     "route": "https://liveramp.com/privacy/",
@@ -187,6 +191,7 @@
       "DE"
     ],
     "listing_type": "Advertising data",
+    "advertising": true,
     "relevance": "LiveRamp links personal data so that companies can target advertising.",
     "guidance": "Use the contact or portal that LiveRamp lists for your country.",
     "route": "https://liveramp.com/privacy/",
@@ -202,6 +207,7 @@
       "ES"
     ],
     "listing_type": "Advertising data",
+    "advertising": true,
     "relevance": "LiveRamp links personal data so that companies can target advertising.",
     "guidance": "Use the contact or portal that LiveRamp lists for your country.",
     "route": "https://liveramp.com/privacy/",
@@ -217,6 +223,7 @@
       "IT"
     ],
     "listing_type": "Advertising data",
+    "advertising": true,
     "relevance": "LiveRamp links personal data so that companies can target advertising.",
     "guidance": "Use the contact or portal that LiveRamp lists for your country.",
     "route": "https://liveramp.com/privacy/",
@@ -232,6 +239,7 @@
       "BE"
     ],
     "listing_type": "Advertising data",
+    "advertising": true,
     "relevance": "LiveRamp links personal data so that companies can target advertising.",
     "guidance": "Use the contact or portal that LiveRamp lists for your country.",
     "route": "https://liveramp.com/privacy/",
@@ -247,6 +255,7 @@
       "NL"
     ],
     "listing_type": "Advertising data",
+    "advertising": true,
     "relevance": "LiveRamp links personal data so that companies can target advertising.",
     "guidance": "Use the contact or portal that LiveRamp lists for your country.",
     "route": "https://liveramp.com/privacy/",
@@ -262,6 +271,7 @@
       "NO"
     ],
     "listing_type": "Advertising data",
+    "advertising": true,
     "relevance": "LiveRamp links personal data so that companies can target advertising.",
     "guidance": "Use the contact or portal that LiveRamp lists for your country.",
     "route": "https://liveramp.com/privacy/",
@@ -277,6 +287,7 @@
       "SE"
     ],
     "listing_type": "Advertising data",
+    "advertising": true,
     "relevance": "LiveRamp links personal data so that companies can target advertising.",
     "guidance": "Use the contact or portal that LiveRamp lists for your country.",
     "route": "https://liveramp.com/privacy/",
@@ -425,6 +436,7 @@
       "US"
     ],
     "listing_type": "Advertising data",
+    "advertising": true,
     "relevance": "LiveRamp links personal data so that companies can target advertising.",
     "guidance": "Choose “Opt Out Request” in LiveRamp’s privacy choices.",
     "route": "https://liveramp.com/privacy/my-privacy-choices",
@@ -697,6 +709,7 @@
       "*"
     ],
     "listing_type": "Advertising audiences",
+    "advertising": true,
     "relevance": "RevOptimal sells audiences of professionals and consumers for advertising.",
     "guidance": "RevOptimal takes requests by email, but prefers its online form.",
     "route": "https://revoptimal.com/dsar-form/",
@@ -711,7 +724,8 @@
     "regions": [
       "*"
     ],
-    "listing_type": "Social media audiences",
+    "listing_type": "Advertising audiences",
+    "advertising": true,
     "relevance": "Fifty collects public social media profiles and posts to build advertising audiences.",
     "guidance": "Fifty may need your social media handles to find you. It’s up to you whether to share them.",
     "route": "https://fifty.io/privacy-policy",
@@ -727,6 +741,7 @@
       "*"
     ],
     "listing_type": "Advertising identity",
+    "advertising": true,
     "relevance": "ID5 links devices and scrambled email addresses so that companies can target advertising.",
     "guidance": "ID5 matches on your email address, so this request leaves out your name.",
     "route": "https://id5.io/trust/privacy-policy",
@@ -741,7 +756,8 @@
     "regions": [
       "*"
     ],
-    "listing_type": "Social media audiences",
+    "listing_type": "Advertising audiences",
+    "advertising": true,
     "relevance": "Affinity Answers builds advertising audiences from email addresses and social media activity.",
     "guidance": "This request leaves out your name. Affinity Answers may ask for your social media handles to find everything. It’s up to you whether to share them.",
     "route": "https://www.affinityanswers.com/your-privacy-choices/",
@@ -771,6 +787,7 @@
       "*"
     ],
     "listing_type": "Advertising identity",
+    "advertising": true,
     "relevance": "LiveIntent uses email addresses to target advertising in newsletters and on websites.",
     "guidance": "Enter your email address. LiveIntent emails you a link to its privacy portal, where you make the request.",
     "route": "https://privacy.liveintent.com/",

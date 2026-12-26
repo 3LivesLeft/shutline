@@ -226,7 +226,7 @@ class Handler(BaseHTTPRequestHandler):
                    SELECT kind, at, detail FROM events WHERE case_id IN (SELECT id FROM old) ORDER BY id""", (case["id"],)).fetchall()
             approval = db.execute("SELECT sender, recipient, subject, body FROM approvals WHERE case_id = ?", (case["id"],)).fetchone()
         return pages.broker_page(broker, case, events, earlier, approval, broker in self.pending(db), store.read_profile(db), store.smtp_options(db),
-                                 automation.is_automatic(db), query)
+                                 automation.is_automatic(db), automation.advertising(db), query)
 
     def approve(self, db, query):
         return pages.approve_page(self.pending(db), store.read_profile(db), store.smtp_options(db), len(automation.load_cases(db)), query)
@@ -369,6 +369,8 @@ class Handler(BaseHTTPRequestHandler):
         automation.set_automatic(mode == "auto")
         if "repeat_shown" in fields:
             automation.set_repeats(fields.get("repeat") == ["yes"])
+        if "advertising_shown" in fields:
+            automation.set_advertising(fields.get("advertising") == ["yes"])
         mail.set_triage(enabled)
         with store.connect(write=True) as db:
             store.set_state(db, "suggest_chosen", True)
@@ -381,13 +383,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def approve_messages(self, source, fields):
         approvals, forms, shown = (fields.get(key, []) for key in ("approve", "form", "shown"))
+        adverts = fields.get("advertising") == ["yes"] if "advertising_shown" in fields else None
+        if adverts is False:  # Their own ticks are hidden on the page, so they no longer count.
+            approvals, forms, shown = ([v for v in values if not directory.BROKERS[v.split(":")[0]].get("advertising")] for values in (approvals, forms, shown))
         if source == "setup":
             with store.connect() as db:
                 if allowed_step(db) != "review":
                     return "setup"
-            if shown and not approvals and not forms:
+            if (shown or adverts is False) and not approvals and not forms:
                 return "setup?error=nothing"
-        queued = automation.approve(approvals, forms, shown)
+        queued = automation.approve(approvals, forms, shown, adverts)
         if source == "setup":
             with store.connect(write=True) as db:
                 store.set_state(db, "setup", "done")

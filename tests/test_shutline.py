@@ -1370,6 +1370,47 @@ class Automatic(LateReplies):
         automation.drain_one()
         self.assertEqual(self.status("databroker-uk"), "Sent")
 
+    def adverts(self):
+        """Two advertising companies, one that takes email and one with a form."""
+        email = {**directory.BROKERS["cognism-uk"], "id": "ad-email", "name": "Ad Email", "email": "privacy@ad.example", "advertising": True}
+        page = {**directory.BROKERS["192-uk"], "id": "ad-form", "name": "Ad Form", "advertising": True}
+        patch = mock.patch.dict(directory.BROKERS, {"ad-email": email, "ad-form": page})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_advertising_companies_can_be_left_out_during_setup(self):
+        self.adverts()
+        self.request("setup", do="save_details", **self.DETAILS)
+        self.request("setup", do="connect", provider="gmail", provider_email="sam@example.org", provider_password="x")
+        self.assertIn("2 of these companies use data", self.request("setup"))
+        self.assertIn("Tick at least one", self.approve("ad-email", path="setup", form=["ad-form"], advertising_shown="1"))
+        self.approve("cognism-uk", "ad-email", path="setup", form=["ad-form"], advertising_shown="1")
+        self.assertEqual(self.sql("SELECT broker_id FROM cases"), [("cognism-uk",)])  # Their own ticks don't count.
+        self.assertNotIn("ad-", str(self.sql("SELECT * FROM skipped_brokers")))
+        self.assertIn("You turned off advertising companies", self.request("broker?id=ad-email"))
+
+    def test_turning_off_advertising_companies_stops_only_what_has_not_started(self):
+        self.begin()
+        self.adverts()
+        def switch(on):
+            self.request("settings", suggest="auto", advertising_shown="1", **({"advertising": "yes"} if on else {}))
+        with store.connect(write=True) as db:
+            automation.run_automatic(db)
+        self.assertEqual((self.status("ad-email"), self.status("ad-form")), ("Queued", "Action needed"))
+        switch(False)
+        self.assertEqual((self.status("ad-email"), self.status("ad-form")), ("Draft", "Draft"))
+        for _ in range(3):
+            automation.drain_one()
+        self.assertNotIn("privacy@ad.example", [call.args[1] for call in self.send.call_args_list])
+        self.assertNotIn("Ad Form has a form", self.request())
+        switch(True)
+        for _ in range(3):
+            automation.drain_one()
+        self.assertEqual((self.status("ad-email"), self.status("ad-form")), ("Sent", "Action needed"))
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM cases WHERE broker_id LIKE 'ad-%'"), [(2,)])  # The same requests, not new ones.
+        switch(False)
+        self.assertEqual(self.status("ad-email"), "Sent")  # Already sent, so it carries on.
+
     def test_changed_details_before_sending_use_the_new_ones(self):
         self.begin()
         self.request(restore="databroker-uk")
@@ -1622,6 +1663,10 @@ class Directory(unittest.TestCase):
             names = [broker["name"] for broker in directory.for_region(region)]
             self.assertGreaterEqual(len(names), 27, region)
             self.assertEqual(len(names), len(set(names)), region)
+
+    def test_advertising_companies_are_marked(self):
+        for broker in directory.BROKERS.values():
+            self.assertEqual(broker.get("advertising", False), broker["listing_type"].startswith("Advertising"), broker["id"])
 
     def test_every_route_is_complete(self):
         for broker in directory.BROKERS.values():
