@@ -41,6 +41,8 @@ class FakeMailbox:
     commands = []
     uid_last = False
     break_on_text = False
+    validity = b"1"
+    no_subject_search = False
 
     def __init__(self, *_args, **_kwargs):
         pass
@@ -58,8 +60,13 @@ class FakeMailbox:
         assert readonly
         return "OK", [b"1"]
 
+    def response(self, code):
+        return code, [self.validity]
+
     def uid(self, command, *args):
         self.commands.append((command, *args))
+        if command == "search" and args[1] == "SUBJECT" and self.no_subject_search:
+            return "OK", [b""]
         if command == "search":
             return "OK", [" ".join(self.messages).encode()]
         uids, what = args
@@ -1195,6 +1202,40 @@ class Automatic(LateReplies):
         mail.check_replies()
         automation.drain_one()
 
+    def fill_inbox(self, first, last):
+        for n in range(first, last + 1):
+            FakeMailbox.messages[str(n)] = {**message(n, "News"), "headers": f"Message-ID: <n{n}@x>\r\nSubject: News\r\nFrom: news@shop.example\r\n\r\n"}
+
+    def test_a_reply_is_found_however_much_mail_arrived_since_the_last_check(self):
+        self.begin()
+        self.fill_inbox(1, 5)
+        with mock.patch.object(FakeMailbox, "no_subject_search", True):  # The broker changed the subject.
+            self.check()
+            self.reply(6, "We have deleted your data.")
+            self.fill_inbox(7, 500)
+            with mock.patch.object(mail, "_find_replies", side_effect=OSError):
+                self.check()  # A failed check must not count as having looked.
+            self.check()
+            self.assertEqual(self.status("cognism-uk"), "Deleted")
+            fetched = [len(c[1].split(",")) for c in FakeMailbox.commands if c[0] == "fetch" and "HEADER" in c[2]]
+            self.assertEqual(fetched[-3:], [200, 200, 95])
+            FakeMailbox.commands.clear()
+            self.check()  # Nothing new, so only the latest 100 again.
+            self.assertEqual([len(c[1].split(",")) for c in FakeMailbox.commands if c[0] == "fetch"], [100])
+
+    def test_message_numbers_from_another_folder_are_not_compared(self):
+        self.begin()
+        self.fill_inbox(1, 300)
+        self.check()
+        with mock.patch.object(FakeMailbox, "validity", b"2"):  # The server renumbered the folder.
+            FakeMailbox.messages = {}
+            self.reply(5, "We have deleted your data.")
+            self.check()
+            self.assertEqual(self.status("cognism-uk"), "Deleted")
+            self.assertEqual(self.state("reply_seen")["uid"], 5)
+        with mock.patch.object(FakeMailbox, "validity", None):  # A server that doesn't say still works.
+            self.assertEqual(mail.check_replies()[1], None)
+
     def test_from_setup_to_outcome_without_a_click(self):
         self.begin()
         self.assertEqual(self.send.call_count, 1)
@@ -1370,6 +1411,47 @@ class Automatic(LateReplies):
         automation.drain_one()
         self.assertEqual(self.status("databroker-uk"), "Sent")
 
+    def adverts(self):
+        """Two advertising companies, one that takes email and one with a form."""
+        email = {**directory.BROKERS["cognism-uk"], "id": "ad-email", "name": "Ad Email", "email": "privacy@ad.example", "advertising": True}
+        page = {**directory.BROKERS["192-uk"], "id": "ad-form", "name": "Ad Form", "advertising": True}
+        patch = mock.patch.dict(directory.BROKERS, {"ad-email": email, "ad-form": page})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_advertising_companies_can_be_left_out_during_setup(self):
+        self.adverts()
+        self.request("setup", do="save_details", **self.DETAILS)
+        self.request("setup", do="connect", provider="gmail", provider_email="sam@example.org", provider_password="x")
+        self.assertIn("2 of these companies use data", self.request("setup"))
+        self.assertIn("Tick at least one", self.approve("ad-email", path="setup", form=["ad-form"], advertising_shown="1"))
+        self.approve("cognism-uk", "ad-email", path="setup", form=["ad-form"], advertising_shown="1")
+        self.assertEqual(self.sql("SELECT broker_id FROM cases"), [("cognism-uk",)])  # Their own ticks don't count.
+        self.assertNotIn("ad-", str(self.sql("SELECT * FROM skipped_brokers")))
+        self.assertIn("You turned off advertising companies", self.request("broker?id=ad-email"))
+
+    def test_turning_off_advertising_companies_stops_only_what_has_not_started(self):
+        self.begin()
+        self.adverts()
+        def switch(on):
+            self.request("settings", suggest="auto", advertising_shown="1", **({"advertising": "yes"} if on else {}))
+        with store.connect(write=True) as db:
+            automation.run_automatic(db)
+        self.assertEqual((self.status("ad-email"), self.status("ad-form")), ("Queued", "Action needed"))
+        switch(False)
+        self.assertEqual((self.status("ad-email"), self.status("ad-form")), ("Draft", "Draft"))
+        for _ in range(3):
+            automation.drain_one()
+        self.assertNotIn("privacy@ad.example", [call.args[1] for call in self.send.call_args_list])
+        self.assertNotIn("Ad Form has a form", self.request())
+        switch(True)
+        for _ in range(3):
+            automation.drain_one()
+        self.assertEqual((self.status("ad-email"), self.status("ad-form")), ("Sent", "Action needed"))
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM cases WHERE broker_id LIKE 'ad-%'"), [(2,)])  # The same requests, not new ones.
+        switch(False)
+        self.assertEqual(self.status("ad-email"), "Sent")  # Already sent, so it carries on.
+
     def test_changed_details_before_sending_use_the_new_ones(self):
         self.begin()
         self.request(restore="databroker-uk")
@@ -1419,8 +1501,30 @@ class Automatic(LateReplies):
     def rows(self):
         return self.sql("SELECT id, status, replaced_by FROM cases WHERE broker_id = 'cognism-uk' ORDER BY id")
 
-    def test_a_finished_request_is_repeated_once_after_six_months(self):
-        self.finished(180)
+    def score(self):
+        with store.connect() as db:
+            return automation.overview(db)["score"]
+
+    def test_the_removal_score_counts_recent_confirmations(self):
+        total = len(directory.for_region("GB"))
+        self.begin()
+        self.assertEqual(self.score(), (0, total))  # Brokers left out still count in the total.
+        self.reply(5, "We have deleted your data.")
+        self.check()
+        self.assertEqual(self.score(), (1, total))
+        self.assertIn(f"1 of {total} brokers for your country has confirmed", self.request())
+        self.request("settings", suggest="auto", repeat_shown="1")  # An old answer expires even when repeats are off.
+        self.age(364)
+        self.assertEqual(self.score(), (1, total))
+        self.age(2)
+        self.assertEqual(self.score(), (0, total))
+
+    def test_a_refusal_does_not_raise_the_removal_score(self):
+        self.finished(1, "We have refused your request.")
+        self.assertEqual(self.score()[0], 0)
+
+    def test_a_finished_request_is_repeated_once_after_a_year(self):
+        self.finished(362)
         automation.drain_one()
         self.assertEqual(self.send.call_count, 0)
         self.assertIn("the next request is around", self.request("broker?id=cognism-uk"))
@@ -1432,7 +1536,7 @@ class Automatic(LateReplies):
         self.assertEqual(self.rows(), [(1, "Deleted", 2), (2, "Sent", None)])
         self.assertEqual(self.sql("SELECT COUNT(DISTINCT message_id) FROM deliveries"), [(2,)])
         page = self.request("broker?id=cognism-uk")
-        self.assertIn("Six months have passed", page)
+        self.assertIn("A year has passed", page)
         self.assertIn("Earlier requests", page)
         # The old answer is still in the inbox and must not finish the new request.
         self.unthreaded(6, "We have deleted your data.", date=format_datetime(datetime.now(timezone.utc) - timedelta(days=100)))
@@ -1443,7 +1547,7 @@ class Automatic(LateReplies):
         self.assertEqual(self.rows(), [(1, "Deleted", 2), (2, "Deleted", None)])
 
     def test_an_uncertain_repeat_is_not_sent_again(self):
-        self.finished(200)
+        self.finished(400)
         self.send.side_effect = TimeoutError
         for _ in range(3):
             automation.drain_one()
@@ -1465,7 +1569,7 @@ class Automatic(LateReplies):
         self.assertEqual((self.send.call_count, len(self.rows())), (0, 1))
 
     def test_repeats_can_be_stopped(self):
-        self.finished(200)
+        self.finished(400)
         self.request("settings", suggest="auto", repeat_shown="1")
         automation.drain_one()
         self.assertEqual(len(self.rows()), 1)
@@ -1486,7 +1590,7 @@ class Automatic(LateReplies):
         self.assertIn("Data deleted", self.request("broker?id=cognism-uk"))
 
     def test_repeats_ask_first_unless_automatic(self):
-        self.finished(200)
+        self.finished(400)
         self.request("settings", suggest="yes", repeat_shown="1", repeat="yes")
         automation.drain_one()
         self.assertEqual(self.send.call_count, 0)
@@ -1585,14 +1689,25 @@ class Charts(unittest.TestCase):
         chart = charts.over_time([day(5), day(5), day(9)], [day(12)], day(20))
         self.assertIn("3 sent and 1 completed", chart)
         self.assertIn('<th scope="row">12 Jan</th><td>3</td><td>1</td>', chart)
+        self.assertIn("H", re.search(r'class="line completed" d="([^"]*)"', chart)[1])  # Stepped, so nothing is implied between days.
+
+    def test_the_score_only_reaches_100_when_every_broker_has_confirmed(self):
+        self.assertIn(">99%<", charts.ring(199, 200))
+        self.assertIn(">100%<", charts.ring(200, 200))
+        self.assertIn(">0%<", charts.ring(0, 20))
+        self.assertIn("not available", charts.ring(0, 0))
 
 
 class Directory(unittest.TestCase):
     def test_every_country_has_brokers_without_duplicates(self):
         for region in directory.COUNTRIES:
             names = [broker["name"] for broker in directory.for_region(region)]
-            self.assertGreaterEqual(len(names), 9, region)
+            self.assertGreaterEqual(len(names), 27, region)
             self.assertEqual(len(names), len(set(names)), region)
+
+    def test_advertising_companies_are_marked(self):
+        for broker in directory.BROKERS.values():
+            self.assertEqual(broker.get("advertising", False), broker["listing_type"].startswith("Advertising"), broker["id"])
 
     def test_every_route_is_complete(self):
         for broker in directory.BROKERS.values():

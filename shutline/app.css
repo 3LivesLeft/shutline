@@ -6,7 +6,7 @@
     color-scheme: light dark;
     --page: #eefbf5; --card: #fff; --raised: #e9ebf3; --ink: #01052e; --soft: #474b6b; --line: #cfd2de; --control: #757a9a;
     --bar: #66fbb5; --accent: #01052e; --on-accent: #66fbb5; --hover: #12185a; --tint: #b9fcdc; --on-tint: #01052e;
-    --warn: #ffe9b8; --warn-ink: #5e3900; --bad: #fde0dc; --bad-ink: #8a1f14; --second: #7b80a0; --grid: #e1e3ec;
+    --warn: #ffe9b8; --warn-ink: #5e3900; --bad: #fde0dc; --bad-ink: #8a1f14; --second: #7b80a0; --done: #0a8f5b; --grid: #e1e3ec;
     --display: "Funnel Display", system-ui, sans-serif;
     --slant: polygon(1.1rem 0, 100% 0, 100% 100%, 0 100%);
 }
@@ -14,7 +14,7 @@
     :root {
         --page: #080c3a; --card: #0e1349; --raised: #252c74; --ink: #f2f4ff; --soft: #bfc4e2; --line: #343a78; --control: #7d84bd;
         --bar: #01052e; --accent: #66fbb5; --on-accent: #01052e; --hover: #a5fdd3; --tint: #14504f; --on-tint: #8dfcc8;
-        --warn: #4d3a12; --warn-ink: #ffd98f; --bad: #5a2135; --bad-ink: #ffc0ba; --second: #8f96c9; --grid: #272d6b;
+        --warn: #4d3a12; --warn-ink: #ffd98f; --bad: #5a2135; --bad-ink: #ffc0ba; --second: #8f96c9; --done: #66fbb5; --grid: #272d6b;
     }
 }
 *, ::before, ::after { box-sizing: border-box; min-width: 0; }
@@ -124,6 +124,7 @@ input[type=checkbox], input[type=radio] { width: 24px; height: 24px; min-height:
 .help { font-size: .875rem; line-height: 1.45; color: var(--soft); margin-top: -.6rem; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 .ticks label { display: inline; font: inherit; }
+.approval:has([name=advertising]:not(:checked)) [data-advert] { display: none; }
 .ticks h3 { font-size: 1rem; }
 .ticks .grow { display: flex; flex-direction: column; gap: .3rem; }
 button, .button {
@@ -164,6 +165,7 @@ legend { font-size: 1.1rem; font-weight: 650; line-height: 1.3; margin-bottom: .
 .numbers dl div { display: flex; flex-direction: column-reverse; }
 .numbers dt { font-size: .875rem; color: var(--soft); }
 .numbers dd { font-size: 2rem; font-weight: 660; line-height: 1.1; letter-spacing: -.02em; }
+.figures { width: 100%; display: flex; flex-direction: column; gap: 1.1rem; }
 .ring { width: 150px; flex: none; }
 .ring circle { fill: none; stroke-width: 12; }
 .ring-track { stroke: var(--raised); }
@@ -181,9 +183,9 @@ legend { font-size: 1.1rem; font-weight: 650; line-height: 1.3; margin-bottom: .
 .grid { stroke: var(--grid); }
 .tick { font-size: 13px; fill: var(--soft); }
 .line { fill: none; stroke: var(--second); stroke-width: 2; stroke-linejoin: round; }
-.line.completed { stroke: var(--accent); stroke-width: 3; }
+.line.completed { stroke: var(--done); stroke-width: 3; }
 .dot { fill: var(--second); stroke: var(--card); stroke-width: 2; }
-.dot.completed { fill: var(--accent); }
+.dot.completed { fill: var(--done); }
 .end { font-size: 14px; fill: var(--ink); }
 .end tspan:first-child { font-weight: 680; }
 .hover { fill: transparent; }

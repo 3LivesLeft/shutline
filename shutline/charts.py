@@ -14,15 +14,18 @@ def short_date(day):
 
 
 def ring(done, total):
+    """The share as a percentage, rounded down so that 100% always means every one."""
     length = 2 * math.pi * 50
     arc = ""
     if done and total:
         arc = (f'<circle class="ring-fill" cx="60" cy="60" r="50" transform="rotate(-90 60 60)" '
                f'stroke-dasharray="{length * done / total:.1f} {length:.1f}"/>')
-    return f'''<svg class="ring" viewBox="0 0 120 120" role="img" aria-label="{done} of {total} requests completed">
+    value = f"{100 * done // total}%" if total else "–"
+    label = f"Removal score: {value}, {done} of {total} brokers" if total else "Removal score: not available yet"
+    return f'''<svg class="ring" viewBox="0 0 120 120" role="img" aria-label="{label}">
 <circle class="ring-track" cx="60" cy="60" r="50"/>{arc}
-<text class="ring-value" x="60" y="63" text-anchor="middle">{done} of {total}</text>
-<text class="ring-label" x="60" y="79" text-anchor="middle">completed</text></svg>'''
+<text class="ring-value" x="60" y="58" text-anchor="middle">{value}</text>
+<text class="ring-label" x="60" y="74" text-anchor="middle">removal<tspan x="60" dy="13">score</tspan></text></svg>'''
 
 
 def bars(rows):

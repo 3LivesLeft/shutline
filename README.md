@@ -37,21 +37,25 @@ Open Shutline and follow the three steps. You can stop and carry on later.
 
 1. **Your details:** name, email and country. You can also add other email addresses, phone numbers, names and postal addresses.
 2. **Connect your email:** choose Gmail, iCloud Mail, Yahoo Mail, Fastmail or another provider, then paste an app password. Shutline sends a test to your own inbox and checks that it can look for replies. Outlook.com and Hotmail need a sign-in method that Shutline doesn't support.
-3. **Review and start:** see each broker, why it is listed and what it will receive. Read the exact message or untick anyone, then choose **Start removing my data**.
+3. **Review and start:** see each broker, why it is listed and what it will receive. Read the exact message or untick anyone. You can leave out all advertising companies with one tick. Then choose **Start removing my data**.
 
 ## What it does for you
 
 With **Do it all for me** on, which is the default during setup, you only step in for things Shutline can't do.
 
 - **Sends your requests** one at a time from your own address, and contacts new brokers added for your country. Brokers you left out stay left out.
-- **Reads replies and records outcomes.** It checks every 15 minutes. Each recorded outcome shows the sentence it came from, with an **Undo** button.
+- **Reads replies and records outcomes.** It checks every 15 minutes, and catches up on everything that arrived while it was off. Each recorded outcome shows the sentence it came from, with an **Undo** button.
 - **Follows up.** After 30 days without an answer it sends one reminder in the same email thread. Details you add later in **Settings → My details** go to brokers with an open request, and the same detail is never sent to a broker twice.
-- **Asks again** about six months after a request is finished, because brokers can collect your data again. Earlier requests stay in the broker's history. You can turn this off in **Settings → Automation**, or for one broker on its page.
+- **Asks again** about 12 months after a request is finished, because brokers can collect your data again. Earlier requests stay in the broker's history. You can turn this off in **Settings → Automation**, or for one broker on its page.
 - **Spots delivery failures** and gives you the broker's official page instead.
 - **Never sends twice.** If your provider stops responding halfway through, Shutline asks you to check your Sent folder. It does not try again.
 - **Waits when it should.** **Pause** holds every unsent email. If your provider rejects the password, emails wait until you reconnect.
 
 Where a broker accepts requests by email, Shutline emails it. For the others, the form task has the official link and **Copy** buttons for your details. Shutline doesn't fill in forms, because many have a check that you're human. For some public listings there is also a **Check for yourself** link, so you can skip the form if you're not listed. Shutline doesn't search for you.
+
+**Removal score** on Home is the share of listed brokers for your country that confirmed in the last 12 months that they deleted your data, hold none or won't use it for marketing. Brokers you left out count as not confirmed. It isn't a measure of everything about you online, because Shutline doesn't search for you.
+
+**Advertising companies** use data about people to target adverts. They are included unless you untick **Include advertising companies** during setup or under **Settings → Automation**. Turning them off stops unsent requests and removes forms you haven't started. Requests already sent carry on.
 
 **Needs you** lists the rest: forms, ID checks, confirmation links, replies it can't understand and brokers that still haven't answered two weeks after a reminder.
 
@@ -72,11 +76,11 @@ The rules can be wrong, so check the quote if an outcome surprises you. To stop 
 
 ## Countries
 
-You can choose any country, but Shutline shows only brokers whose official removal route has been checked. Nine companies with worldwide routes appear for every country. There are extra routes for the United Kingdom, United States, Canada, Argentina, Belgium, Brazil, France, Germany, Italy, the Netherlands, Norway, Spain and Sweden. You can add any other company under **Settings → Advanced → Requests you add yourself**.
+You can choose any country, but Shutline shows only brokers whose official removal route has been checked. Twenty-seven companies with worldwide routes appear for every country. There are extra routes for the United States, Canada, Argentina, Brazil, the United Kingdom and most other European countries. You can add any other company under **Settings → Advanced → Requests you add yourself**.
 
 A listed route is a way to ask. What a company must do depends on the law where you live.
 
-Brokers are listed in `shutline/brokers.json`. `regions` takes two-letter country codes, or `"*"` for a route that is open to everyone. Every entry needs its official `route`, a `source` page and the date it was `checked`.
+Brokers are listed in `shutline/brokers.json`. `regions` takes two-letter country codes, or `"*"` for a route that is open to everyone. Every entry needs its official `route`, a `source` page and the date it was `checked`. Set `advertising` to `true` if the company mainly uses data to target adverts.
 
 ## Advanced
 

@@ -286,7 +286,7 @@ def setup_email(attempt, options, mailbox, profile, query):
 DOES = ("Sends your requests, and contacts new brokers we add for your country", "Reads replies to those requests, on this device only",
         "Records each outcome, and you can undo it", "Sends one reminder if there’s no answer after 30 days",
         "Shares any details you add later with brokers that have an open request",
-        "Asks again about every six months, because brokers can collect your data again")
+        "Asks again about once a year, because brokers can collect your data again")
 
 
 def mode_choice(automatic, suggest):
@@ -319,26 +319,34 @@ def form_asks(broker, label):
     return f"<strong>{label}</strong> {e(broker['form_fields'])}"
 
 
+def advertising_choice(checked, text):
+    return f'''<input type="hidden" name="advertising_shown" value="1"><label class="choice"><input type="checkbox" name="advertising" value="yes"{" checked" if checked else ""}><span><strong>Include advertising companies</strong>
+<small>{text}</small></span></label>'''
+
+
 def approval_form(brokers, profile, options, setup, tracked=0):
     """Every message exactly as it would be sent. Used by setup and by later approvals."""
     emails, forms = [], []
     for broker in brokers:
         key, name = e(broker["id"]), e(broker["name"])
         why = e(broker.get("relevance", broker["guidance"]))
+        item = "<li data-advert>" if broker.get("advertising") else "<li>"
         shown = f'<input type="hidden" name="shown" value="{key}">'
         if broker.get("email"):
             sender, recipient, subject, body, signature = automation.snapshot(broker, profile, options)
-            emails.append(f'''<li>{shown}<input type="checkbox" id="b-{key}" name="approve" value="{key}:{signature}" checked data-email>
+            emails.append(f'''{item}{shown}<input type="checkbox" id="b-{key}" name="approve" value="{key}:{signature}" checked data-email>
 <div class="grow"><h3><label for="b-{key}">{name}</label></h3><p class="small">{why}</p>
 <p class="small ink"><strong>Will receive:</strong> {e(directory.shared_details(broker, body))}</p>
 <details class="more"><summary>Read the exact message</summary>{message_box(sender, recipient, subject, body)}
 <p class="small">{link_out(broker["source"], "Where this address comes from")}</p></details></div></li>''')
         else:
-            forms.append(f'''<li>{shown}<input type="checkbox" id="b-{key}" name="form" value="{key}" checked>
+            forms.append(f'''{item}{shown}<input type="checkbox" id="b-{key}" name="form" value="{key}" checked>
 <div class="grow"><h3><label for="b-{key}">{name}</label></h3><p class="small">{why}</p>
 <p class="small ink">{form_asks(broker, "Their form asks for:")}</p></div></li>''')
     place = e(directory.country(profile["region"]))
-    lists = ""
+    lists, adverts = "", sum(bool(broker.get("advertising")) for broker in brokers)
+    if adverts:
+        lists += advertising_choice(True, f"{adverts} of these companies {'uses' if adverts == 1 else 'use'} data about people to target adverts. Untick to leave {'it' if adverts == 1 else 'them all'} out.")
     if emails:
         lists += f'<section><h2>{"We’ll email these" if len(emails) > 1 else "We’ll email"} <span data-count>{len(emails)}</span></h2><ul class="card rows ticks">{"".join(emails)}</ul></section>'
     if forms:
@@ -421,7 +429,7 @@ def needs_list(view):
             emails, count = sum(bool(b.get("email")) for b in need["brokers"]), len(need["brokers"])
             symbol, label, url = "send", "Review", "./approve"
             heading = f"Approve {plural(emails, 'message')}" if emails else f"{plural(count, 'broker')} to review"
-            text = "Something changed, so we need your OK again." if need["held"] else "It’s been six months, so it’s time to ask again." if need["again"] else "Nothing is sent until you say so."
+            text = "Something changed, so we need your OK again." if need["held"] else "It’s been a year, so it’s time to ask again." if need["again"] else "Nothing is sent until you say so."
         elif kind == "automatic":
             symbol, label, url = "ok", "Take a look", "./automatic"
             heading, text = "Let Shutline do the rest?", "It can now handle replies and reminders without asking you."
@@ -505,6 +513,7 @@ EVENTS = {
     "not_accepted": ("x", "Your email to {0} wasn’t accepted", "Your email provider didn’t accept this"),
     "not_found": ("x", "You said your request to {0} wasn’t sent", "It wasn’t in your Sent folder"),
     "held": ("you", "Your message to {0} needs approval again", "Stopped before sending. It needs your approval again"),
+    "form_dropped": ("x", "{0}’s form was taken off your list", "Taken off your list"),
     "cancelled": ("x", "You stopped the email to {0}", "You stopped this email"),
     "waiting": ("clock", "You gave {0} two more weeks", "You gave them two more weeks"),
     "reminder_approved": ("ok", "You approved a reminder to {0}", "You approved a reminder"),
@@ -515,8 +524,8 @@ EVENTS = {
     "reminder_cancelled": ("x", "You stopped the reminder to {0}", "You stopped the reminder"),
     "email_instead": ("mail", "{0} accepts email, so there’s no form to fill in", "They accept email, so there’s no form to fill in"),
     "auto_queued": ("ok", "Shutline prepared your request to {0}", "Shutline prepared your request"),
-    "repeat_queued": ("clock", "It’s time to ask {0} again", "Six months have passed, so Shutline is asking again"),
-    "repeat_form": ("clock", "It’s time to ask {0} again", "Six months have passed, so it’s time to ask again"),
+    "repeat_queued": ("clock", "It’s time to ask {0} again", "A year has passed, so Shutline is asking again"),
+    "repeat_form": ("clock", "It’s time to ask {0} again", "A year has passed, so it’s time to ask again"),
     "not_listed": ("ok", "You checked {0} and weren’t listed", "You checked and weren’t listed"),
     "listed_again": ("you", "You found yourself on {0} again", "You found yourself listed again"),
     "reminder_queued": ("clock", "No answer from {0} yet, so a reminder is going out", "No answer yet, so a reminder is going out"),
@@ -586,9 +595,13 @@ def home(view, chart_days, rows, existing, version, query):
         breakdown = '<p class="soft">No outcomes yet. Replies often take a few weeks, so a quiet start is normal.</p>'
     numbers = "".join(f"<div><dt>{label}</dt><dd>{value}</dd></div>" for label, value in (
         ("Sent", view["sent"]), ("In progress", view["progress"]), ("Completed", view["completed"]), ("Needs you", len(view["needs"]))))
+    confirmed, brokers = view["score"]
+    score = (f"{confirmed} of {plural(brokers, 'broker')} for your country {'has' if confirmed == 1 else 'have'} confirmed in the last 12 months that they deleted your data, "
+             "hold none or won’t use it for marketing. Brokers you left out count as not confirmed. "
+             "This covers only the brokers Shutline lists, not everything about you online.") if brokers else "Add your details to see your removal score."
     heading, text = headline(view)
     return shell("Home", "Home", f'''{title(heading, text)}<div class="home"><div class="area-needs">{needs_list(view)}</div>
-<section class="card numbers" aria-label="Your requests in numbers">{charts.ring(view["completed"], view["total"])}<dl>{numbers}</dl></section>
+<section class="card numbers" aria-label="Your requests in numbers">{charts.ring(confirmed, brokers)}<div class="figures"><dl>{numbers}</dl><p class="small">{score}</p></div></section>
 <div class="area-chart">{over_time}</div><div class="area-side"><div class="area-sending">{sending_card(view)}</div>
 <section class="card area-outcomes"><h2>Outcomes so far</h2>{breakdown}</section></div></div>{activity(rows, existing)}''', query, version)
 
@@ -769,7 +782,9 @@ def repeat_card(case):
     if case["broker"].get("search"):
         cards += f'''<section class="card"><h2>Check for yourself</h2><p>Search for your name on their site. They can see what you type.</p>
 {link_out(case["broker"]["search"], "Search their site", "button")}{step("listed_again", "I’m listed again")}</section>'''
-    if case["repeat_off"]:
+    if case["category_off"]:
+        cards += '<section class="card"><h2>Shutline won’t ask them again</h2><p>You turned off advertising companies. You can turn them on again in <a href="./settings#automation">Settings</a>.</p></section>'
+    elif case["repeat_off"]:
         cards += f'''<section class="card"><h2>Shutline won’t ask them again</h2><p>Brokers can collect your data again later.</p>{step("repeat_on", "Ask again when it’s time")}</section>'''
     elif case["repeat"]:
         day = case["repeat"].astimezone()
@@ -837,7 +852,7 @@ def timeline(case, events, earlier=()):
     return f'<section class="card"><h2>What’s happened</h2><ol class="timeline">{items}{row(*last) if last else ""}</ol>{f'<details class="more"><summary>Earlier requests</summary><ol class="timeline">{lines(earlier)}</ol></details>' if earlier else ""}</section>'
 
 
-def broker_page(broker, case, events, earlier, approval, pending, profile, options, automatic, query):
+def broker_page(broker, case, events, earlier, approval, pending, profile, options, automatic, adverts, query):
     name = e(broker["name"] if broker else case["company"])
     state = case["group"] if case else "approve" if pending else "skipped"
     head = f'''<div class="title"><a class="back" href="./brokers">{icon("back", 18)}Brokers</a><h1>{name}</h1>
@@ -852,6 +867,8 @@ def broker_page(broker, case, events, earlier, approval, pending, profile, optio
         main += '<section class="card focus"><h2>Getting ready</h2><p>Shutline will contact this broker shortly. Nothing needed from you.</p></section>'
     elif pending:
         main += f'<section class="card focus"><h2>{"Approve this message" if broker.get("email") else "Add this form"}</h2><p>Nothing is sent until you approve it.</p><a class="button primary" href="./approve">Review</a></section>'
+    elif broker.get("advertising") and not adverts:
+        main += '<section class="card focus"><h2>You turned off advertising companies</h2><p>Shutline won’t contact this one unless you turn them on again.</p><a class="button" href="./settings#automation">Open Settings</a></section>'
     else:
         main += f'<section class="card focus"><h2>You left this broker out</h2><p>{"If you add it back, Shutline contacts it for you." if automatic else "Add it back to review the message. Nothing is sent until you approve it."}</p>{form(button("Add it back", "restore", broker["id"]))}</section>'
     if approval:
@@ -887,9 +904,10 @@ def settings_page(profile, options, mailbox, view, suggest, checked, skipped, qu
 <a class="button" href="./email">Change account</a></div>'''
     else:
         account = '<p>Shutline can’t send or check replies until you connect.</p><a class="button primary" href="./email">Connect your email</a>'
-    again = f'''<input type="hidden" name="repeat_shown" value="1"><label class="choice"><input type="checkbox" name="repeat" value="yes"{" checked" if view["repeats"] else ""}><span><strong>Ask again every six months</strong>
+    again = f'''<input type="hidden" name="repeat_shown" value="1"><label class="choice"><input type="checkbox" name="repeat" value="yes"{" checked" if view["repeats"] else ""}><span><strong>Ask again every 12 months</strong>
 <small>Brokers can collect your data again after they delete it.</small></span></label>'''
-    toggle = form(mode_choice(view["automatic"], suggest) + again + button("Save", "do", "suggestions", ""), "./settings", "fields") if mailbox else ""
+    adverts = advertising_choice(view["advertising"], "These use data about people to target adverts. If you turn them off, unsent requests to them stop. They still count as not confirmed in your removal score.")
+    toggle = form(mode_choice(view["automatic"], suggest) + again + adverts + button("Save", "do", "suggestions", ""), "./settings", "fields") if mailbox else ""
     changes = "Shutline uses these from now on. Anything new under “Other details” is sent to brokers with an open request." if view["automatic"] else "If you change these, unsent messages stop and Shutline asks you to approve them again."
     left_out = f'<p class="small">{plural(skipped, "broker")} left out. <a href="./brokers">See the list</a></p>' if skipped else ""
     return shell("Settings", "Settings", title("Settings") + f'''<div class="settings"><section class="card" id="details"><h2>My details</h2>
@@ -928,7 +946,7 @@ def advanced_page(options, mailbox, manual, cases, query):
     disconnect = form(button("Disconnect email", "do", "disconnect", "")) if ready or mailbox else ""
     return shell("Settings", "Advanced", f'''<a class="back" href="./settings">{icon("back", 18)}Settings</a>{title("Advanced", "Most people never need these.")}
 <div class="settings"><details class="card" id="smtp"><summary><h2>Sending server (SMTP)</h2></summary>{sending}</details>
-<details class="card" id="imap"><summary><h2>Reply server (IMAP)</h2></summary><p class="small">Shutline opens the folder read-only and checks the latest 100 message headers.</p>{receiving}</details>
+<details class="card" id="imap"><summary><h2>Reply server (IMAP)</h2></summary><p class="small">Shutline opens the folder read-only and checks the headers of the latest 100 messages and of any that arrived since the last check.</p>{receiving}</details>
 <details class="card" id="test"{" open" if any(case["is_test"] for case in manual) else ""}><summary><h2>Test reply matching</h2></summary><p class="small">Use a second address you control. Send the test, reply to it in the same thread, then check for replies.</p>{test}
 {form(button("Check for replies", "do", "check_replies", "", busy="Checking your inbox.")) if mailbox else ""}</details>
 <details class="card" id="manual"{" open" if drafts else ""}><summary><h2>Requests you add yourself</h2></summary>{drafts}{form('<label>Organisation<input name="company" required maxlength="120"></label><label>Privacy email<input name="email" type="email" required maxlength="254"></label>' + button("Add request", "do", "add_case", ""), "./advanced", "fields")}</details>
