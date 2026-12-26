@@ -614,5 +614,258 @@
     "source": "https://www.melissa.com/en-gb/privacy",
     "checked": "2026-12-26",
     "form_fields": "Name, email, phone, postal address and country."
+  },
+  {
+    "id": "crunchbase",
+    "name": "Crunchbase",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Public professional profiles",
+    "relevance": "Crunchbase publishes profiles of founders, directors and other professionals.",
+    "guidance": "Crunchbase takes privacy requests by email. It also has a request centre at preferences.crunchbase.com/privacy.",
+    "route": "https://about.crunchbase.com/terms-of-service/gdpr-privacy-policy/",
+    "source": "https://about.crunchbase.com/terms-of-service/gdpr-privacy-policy/",
+    "checked": "2026-12-26",
+    "email": "privacy@crunchbase.com",
+    "email_template": "Hello,\n\nPlease check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "winr-data",
+    "name": "WINR Data",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Identity and marketing data",
+    "relevance": "WINR Data sells identity and marketing data about people.",
+    "guidance": "WINR Data says it will act on a request from any country. It takes requests by email or through the form linked from its privacy page.",
+    "route": "https://www.winrdata.com/privacy-policy/",
+    "source": "https://www.winrdata.com/privacy-policy/",
+    "checked": "2026-12-26",
+    "email": "privacy@winrdata.com",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "definitive-healthcare",
+    "name": "Definitive Healthcare",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Healthcare professional profiles",
+    "relevance": "Definitive Healthcare sells data about doctors and other healthcare professionals.",
+    "guidance": "Most useful if you work in healthcare. If the email isn’t accepted where you live, use the form at preferences.definitivehc.com/privacy.",
+    "route": "https://www.definitivehc.com/privacy-center/supplemental-notices/gdpr",
+    "source": "https://www.definitivehc.com/privacy-center/supplemental-notices/gdpr",
+    "checked": "2026-12-26",
+    "email": "privacy@definitivehc.com",
+    "email_template": "Hello,\n\nPlease check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "censia",
+    "name": "Censia",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Recruitment profiles",
+    "relevance": "Censia builds profiles of people for recruiters.",
+    "guidance": "Censia takes privacy requests at its support address.",
+    "route": "https://www.censia.com/privacy-policy/",
+    "source": "https://www.censia.com/privacy-policy/",
+    "checked": "2026-12-26",
+    "email": "support@censia.com",
+    "email_template": "Hello,\n\nPlease check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "demyst",
+    "name": "Demyst",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Data aggregation",
+    "relevance": "Demyst supplies data about people and businesses from many sources to banks and insurers.",
+    "guidance": "Demyst takes privacy requests by email or through the form linked from its privacy policy.",
+    "route": "https://demyst.com/privacy-policy",
+    "source": "https://demyst.com/privacy-policy",
+    "checked": "2026-12-26",
+    "email": "privacy@demystdata.com",
+    "email_template": "Hello,\n\nPlease check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "revoptimal",
+    "name": "RevOptimal",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Advertising audiences",
+    "relevance": "RevOptimal sells audiences of professionals and consumers for advertising.",
+    "guidance": "RevOptimal takes requests by email, but prefers its online form.",
+    "route": "https://revoptimal.com/dsar-form/",
+    "source": "https://revoptimal.com/eea-uk-privacy/",
+    "checked": "2026-12-26",
+    "email": "privacy@revoptimal.com",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "fifty",
+    "name": "Fifty",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Social media audiences",
+    "relevance": "Fifty collects public social media profiles and posts to build advertising audiences.",
+    "guidance": "Fifty may need your social media handles to find you. It’s up to you whether to share them.",
+    "route": "https://fifty.io/privacy-policy",
+    "source": "https://fifty.io/privacy-policy",
+    "checked": "2026-12-26",
+    "email": "privacy@fifty.io",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "id5",
+    "name": "ID5",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Advertising identity",
+    "relevance": "ID5 links devices and scrambled email addresses so that companies can target advertising.",
+    "guidance": "ID5 matches on your email address, so this request leaves out your name.",
+    "route": "https://id5.io/trust/privacy-policy",
+    "source": "https://id5.io/trust/privacy-policy",
+    "checked": "2026-12-26",
+    "email": "privacy@id5.io",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data linked to my email address, including in hashed form. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "affinity-answers",
+    "name": "Affinity Answers",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Social media audiences",
+    "relevance": "Affinity Answers builds advertising audiences from email addresses and social media activity.",
+    "guidance": "This request leaves out your name. Affinity Answers may ask for your social media handles to find everything. It’s up to you whether to share them.",
+    "route": "https://www.affinityanswers.com/your-privacy-choices/",
+    "source": "https://www.affinityanswers.com/privacy-policy/",
+    "checked": "2026-12-26",
+    "email": "dataprivacy@affinityanswers.com",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data linked to my email address, including in hashed form. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "salesintel",
+    "name": "SalesIntel",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Professional contact data",
+    "relevance": "SalesIntel sells professional contact details to sales teams.",
+    "guidance": "On SalesIntel’s official form, choose “Delete/Do Not Sell My Data”.",
+    "route": "https://salesintel.io/opt-out/",
+    "source": "https://salesintel.io/opt-out/",
+    "checked": "2026-12-26",
+    "form_fields": "First name, last name and email address."
+  },
+  {
+    "id": "liveintent",
+    "name": "LiveIntent",
+    "regions": [
+      "*"
+    ],
+    "listing_type": "Advertising identity",
+    "relevance": "LiveIntent uses email addresses to target advertising in newsletters and on websites.",
+    "guidance": "Enter your email address. LiveIntent emails you a link to its privacy portal, where you make the request.",
+    "route": "https://privacy.liveintent.com/",
+    "source": "https://privacy.liveintent.com/",
+    "checked": "2026-12-26",
+    "form_fields": "Email address.",
+    "confirms_by_email": true
+  },
+  {
+    "id": "fourleaf-us",
+    "name": "FourLeaf",
+    "regions": [
+      "US"
+    ],
+    "listing_type": "Marketing data",
+    "relevance": "FourLeaf supplies data about people for marketing.",
+    "guidance": "FourLeaf takes privacy requests by email.",
+    "route": "https://fourleafdata.com/privacy-policy",
+    "source": "https://fourleafdata.com/privacy-policy",
+    "checked": "2026-12-26",
+    "email": "privacy@fourleafdata.com",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "stirista-us",
+    "name": "Stirista",
+    "regions": [
+      "US"
+    ],
+    "listing_type": "Marketing data",
+    "relevance": "Stirista sells marketing lists. It also owns Lighthouse List.",
+    "guidance": "Stirista may ask for your postal address and any earlier email addresses to find you. It also has a form.",
+    "route": "https://unsubscribe.stirista.com/",
+    "source": "https://www.stirista.com/privacy-policy/",
+    "checked": "2026-12-26",
+    "email": "privacy@stirista.com",
+    "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
+  },
+  {
+    "id": "m1-data-us",
+    "name": "M1 Data & Analytics",
+    "regions": [
+      "US"
+    ],
+    "listing_type": "Marketing data",
+    "relevance": "M1 Data & Analytics sells marketing lists.",
+    "guidance": "On M1’s official form, choose “Request to Delete”. You can send it again with “Do Not Sell My Information”.",
+    "route": "https://m1-data.com/unsubscribe/",
+    "source": "https://m1-data.com/unsubscribe/",
+    "checked": "2026-12-26",
+    "form_fields": "Name, postal address, email address and phone number."
+  },
+  {
+    "id": "bookyourdata-europe",
+    "name": "Bookyourdata",
+    "regions": [
+      "AT",
+      "BE",
+      "BG",
+      "CY",
+      "CZ",
+      "DE",
+      "DK",
+      "EE",
+      "ES",
+      "FI",
+      "FR",
+      "GB",
+      "GR",
+      "HR",
+      "HU",
+      "IE",
+      "IS",
+      "IT",
+      "LI",
+      "LT",
+      "LU",
+      "LV",
+      "MT",
+      "NL",
+      "NO",
+      "PL",
+      "PT",
+      "RO",
+      "SE",
+      "SI",
+      "SK"
+    ],
+    "listing_type": "Professional contact data",
+    "relevance": "Bookyourdata sells lists of business contacts.",
+    "guidance": "Tick both options on Bookyourdata’s official form. Confirm the deletion with the link it emails you.",
+    "route": "https://optout.bookyourdata.com/",
+    "source": "https://www.bookyourdata.com/gdpr-ready",
+    "checked": "2026-12-26",
+    "form_fields": "Email address. Name and region are optional.",
+    "confirms_by_email": true
   }
 ]
