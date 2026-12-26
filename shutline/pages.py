@@ -946,7 +946,7 @@ def advanced_page(options, mailbox, manual, cases, query):
     disconnect = form(button("Disconnect email", "do", "disconnect", "")) if ready or mailbox else ""
     return shell("Settings", "Advanced", f'''<a class="back" href="./settings">{icon("back", 18)}Settings</a>{title("Advanced", "Most people never need these.")}
 <div class="settings"><details class="card" id="smtp"><summary><h2>Sending server (SMTP)</h2></summary>{sending}</details>
-<details class="card" id="imap"><summary><h2>Reply server (IMAP)</h2></summary><p class="small">Shutline opens the folder read-only and checks the latest 100 message headers.</p>{receiving}</details>
+<details class="card" id="imap"><summary><h2>Reply server (IMAP)</h2></summary><p class="small">Shutline opens the folder read-only and checks the headers of the latest 100 messages and of any that arrived since the last check.</p>{receiving}</details>
 <details class="card" id="test"{" open" if any(case["is_test"] for case in manual) else ""}><summary><h2>Test reply matching</h2></summary><p class="small">Use a second address you control. Send the test, reply to it in the same thread, then check for replies.</p>{test}
 {form(button("Check for replies", "do", "check_replies", "", busy="Checking your inbox.")) if mailbox else ""}</details>
 <details class="card" id="manual"{" open" if drafts else ""}><summary><h2>Requests you add yourself</h2></summary>{drafts}{form('<label>Organisation<input name="company" required maxlength="120"></label><label>Privacy email<input name="email" type="email" required maxlength="254"></label>' + button("Add request", "do", "add_case", ""), "./advanced", "fields")}</details>

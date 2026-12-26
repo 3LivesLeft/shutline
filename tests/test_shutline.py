@@ -41,6 +41,8 @@ class FakeMailbox:
     commands = []
     uid_last = False
     break_on_text = False
+    validity = b"1"
+    no_subject_search = False
 
     def __init__(self, *_args, **_kwargs):
         pass
@@ -58,8 +60,13 @@ class FakeMailbox:
         assert readonly
         return "OK", [b"1"]
 
+    def response(self, code):
+        return code, [self.validity]
+
     def uid(self, command, *args):
         self.commands.append((command, *args))
+        if command == "search" and args[1] == "SUBJECT" and self.no_subject_search:
+            return "OK", [b""]
         if command == "search":
             return "OK", [" ".join(self.messages).encode()]
         uids, what = args
@@ -1194,6 +1201,40 @@ class Automatic(LateReplies):
     def check(self):
         mail.check_replies()
         automation.drain_one()
+
+    def fill_inbox(self, first, last):
+        for n in range(first, last + 1):
+            FakeMailbox.messages[str(n)] = {**message(n, "News"), "headers": f"Message-ID: <n{n}@x>\r\nSubject: News\r\nFrom: news@shop.example\r\n\r\n"}
+
+    def test_a_reply_is_found_however_much_mail_arrived_since_the_last_check(self):
+        self.begin()
+        self.fill_inbox(1, 5)
+        with mock.patch.object(FakeMailbox, "no_subject_search", True):  # The broker changed the subject.
+            self.check()
+            self.reply(6, "We have deleted your data.")
+            self.fill_inbox(7, 500)
+            with mock.patch.object(mail, "_find_replies", side_effect=OSError):
+                self.check()  # A failed check must not count as having looked.
+            self.check()
+            self.assertEqual(self.status("cognism-uk"), "Deleted")
+            fetched = [len(c[1].split(",")) for c in FakeMailbox.commands if c[0] == "fetch" and "HEADER" in c[2]]
+            self.assertEqual(fetched[-3:], [200, 200, 95])
+            FakeMailbox.commands.clear()
+            self.check()  # Nothing new, so only the latest 100 again.
+            self.assertEqual([len(c[1].split(",")) for c in FakeMailbox.commands if c[0] == "fetch"], [100])
+
+    def test_message_numbers_from_another_folder_are_not_compared(self):
+        self.begin()
+        self.fill_inbox(1, 300)
+        self.check()
+        with mock.patch.object(FakeMailbox, "validity", b"2"):  # The server renumbered the folder.
+            FakeMailbox.messages = {}
+            self.reply(5, "We have deleted your data.")
+            self.check()
+            self.assertEqual(self.status("cognism-uk"), "Deleted")
+            self.assertEqual(self.state("reply_seen")["uid"], 5)
+        with mock.patch.object(FakeMailbox, "validity", None):  # A server that doesn't say still works.
+            self.assertEqual(mail.check_replies()[1], None)
 
     def test_from_setup_to_outcome_without_a_click(self):
         self.begin()

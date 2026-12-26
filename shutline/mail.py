@@ -344,24 +344,38 @@ def _search(mailbox, *criteria):
     status, ids = mailbox.uid("search", None, *criteria)
     if status != "OK":
         raise imaplib.IMAP4.error("Could not search the configured folder.")
-    return ids[0].split()[-100:] if ids and ids[0] else []
+    return ids[0].split() if ids and ids[0] else []
 
 
-def _find_replies(mailbox, known, senders=()):
-    """Match message headers to requests. Returns replies and their mailbox IDs."""
-    recent = set(_search(mailbox, "ALL"))
+def _folder_id(mailbox, settings):
+    """Names the folder whose message numbers can be compared, or None if the server doesn't say."""
+    validity = mailbox.response("UIDVALIDITY")[1]
+    if not validity or not validity[0]:
+        return None
+    return [settings["host"], settings["username"], settings["folder"], validity[0].decode("ascii")]
+
+
+def _find_replies(mailbox, known, senders=(), after=None):
+    """Match message headers to requests. Looks at the latest 100 messages and every one numbered above `after`.
+    Returns replies, their mailbox IDs and the highest number seen."""
+    everything = sorted(_search(mailbox, "ALL"), key=int)
+    newest = int(everything[-1]) if everything else after
+    recent = set(everything[-100:])
+    if after is not None:
+        recent.update(uid for uid in everything if int(uid) > after)
     try:  # In a busy inbox, replies are soon no longer among the latest messages.
-        recent.update(_search(mailbox, "SUBJECT", f'"{directory.SUBJECT}"'))
+        recent.update(_search(mailbox, "SUBJECT", f'"{directory.SUBJECT}"')[-100:])
     except imaplib.IMAP4.abort:
         raise
     except imaplib.IMAP4.error:
         pass
     recent = sorted(recent, key=int)
-    if not recent:
-        return [], {}
-    status, rows = mailbox.uid("fetch", b",".join(recent).decode("ascii"), REPLY_HEADERS)
-    if status != "OK":
-        raise imaplib.IMAP4.error("Could not read reply headers.")
+    rows = []
+    for start in range(0, len(recent), 200):  # A long list could exceed the server's limit for one command.
+        status, part = mailbox.uid("fetch", b",".join(recent[start:start + 200]).decode("ascii"), REPLY_HEADERS)
+        if status != "OK":
+            raise imaplib.IMAP4.error("Could not read reply headers.")
+        rows += part
     found, uids = [], {}
     parser = BytesHeaderParser(policy=default)
     for index, row in enumerate(rows):
@@ -383,7 +397,7 @@ def _find_replies(mailbox, known, senders=()):
         uid = re.search(rb"\bUID (\d+)", row[0]) or re.search(rb"\bUID (\d+)", trailer)
         if uid:
             uids[case_id, key] = uid[1].decode("ascii")
-    return found, uids
+    return found, uids, newest
 
 
 def sync_replies(check_connection=False):
@@ -398,6 +412,7 @@ def sync_replies(check_connection=False):
             ))
             senders = _reply_senders(db)
             use_triage = store.triage_enabled(db)
+            seen = store.get_state(db, "reply_seen", {})
             sent = {}
             for case_id, body in db.execute("""SELECT case_id, body FROM approvals UNION ALL SELECT case_id, body FROM reminders
                     UNION ALL SELECT case_id, body FROM additions WHERE state != 'skipped'"""):
@@ -412,7 +427,9 @@ def sync_replies(check_connection=False):
         with open_mailbox(settings) as mailbox:
             if not known:
                 return 0
-            found, uids = _find_replies(mailbox, known, senders)
+            folder = _folder_id(mailbox, settings)
+            after = seen["uid"] if folder and seen.get("folder") == folder else None
+            found, uids, newest = _find_replies(mailbox, known, senders, after)
             if use_triage:
                 suggestions = suggest_outcomes(mailbox, [
                     (*reply, uid) for reply, uid in uids.items() if reply not in settled and reply[0] in still_open
@@ -431,6 +448,8 @@ def sync_replies(check_connection=False):
                 """UPDATE replies SET suggestion = ?, triage_state = ?
                    WHERE case_id = ? AND message_key = ? AND triage_state IS NULL""", suggestions
             )
+            if folder and newest is not None:  # Saved only after a complete check, so a failed one is repeated in full.
+                store.set_state(db, "reply_seen", {"folder": folder, "uid": newest})
         return new
 
 

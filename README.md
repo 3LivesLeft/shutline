@@ -44,7 +44,7 @@ Open Shutline and follow the three steps. You can stop and carry on later.
 With **Do it all for me** on, which is the default during setup, you only step in for things Shutline can't do.
 
 - **Sends your requests** one at a time from your own address, and contacts new brokers added for your country. Brokers you left out stay left out.
-- **Reads replies and records outcomes.** It checks every 15 minutes. Each recorded outcome shows the sentence it came from, with an **Undo** button.
+- **Reads replies and records outcomes.** It checks every 15 minutes, and catches up on everything that arrived while it was off. Each recorded outcome shows the sentence it came from, with an **Undo** button.
 - **Follows up.** After 30 days without an answer it sends one reminder in the same email thread. Details you add later in **Settings → My details** go to brokers with an open request, and the same detail is never sent to a broker twice.
 - **Asks again** about 12 months after a request is finished, because brokers can collect your data again. Earlier requests stay in the broker's history. You can turn this off in **Settings → Automation**, or for one broker on its page.
 - **Spots delivery failures** and gives you the broker's official page instead.
