@@ -286,7 +286,7 @@ def setup_email(attempt, options, mailbox, profile, query):
 DOES = ("Sends your requests, and contacts new brokers we add for your country", "Reads replies to those requests, on this device only",
         "Records each outcome, and you can undo it", "Sends one reminder if there’s no answer after 30 days",
         "Shares any details you add later with brokers that have an open request",
-        "Asks again about every six months, because brokers can collect your data again")
+        "Asks again about once a year, because brokers can collect your data again")
 
 
 def mode_choice(automatic, suggest):
@@ -421,7 +421,7 @@ def needs_list(view):
             emails, count = sum(bool(b.get("email")) for b in need["brokers"]), len(need["brokers"])
             symbol, label, url = "send", "Review", "./approve"
             heading = f"Approve {plural(emails, 'message')}" if emails else f"{plural(count, 'broker')} to review"
-            text = "Something changed, so we need your OK again." if need["held"] else "It’s been six months, so it’s time to ask again." if need["again"] else "Nothing is sent until you say so."
+            text = "Something changed, so we need your OK again." if need["held"] else "It’s been a year, so it’s time to ask again." if need["again"] else "Nothing is sent until you say so."
         elif kind == "automatic":
             symbol, label, url = "ok", "Take a look", "./automatic"
             heading, text = "Let Shutline do the rest?", "It can now handle replies and reminders without asking you."
@@ -515,8 +515,8 @@ EVENTS = {
     "reminder_cancelled": ("x", "You stopped the reminder to {0}", "You stopped the reminder"),
     "email_instead": ("mail", "{0} accepts email, so there’s no form to fill in", "They accept email, so there’s no form to fill in"),
     "auto_queued": ("ok", "Shutline prepared your request to {0}", "Shutline prepared your request"),
-    "repeat_queued": ("clock", "It’s time to ask {0} again", "Six months have passed, so Shutline is asking again"),
-    "repeat_form": ("clock", "It’s time to ask {0} again", "Six months have passed, so it’s time to ask again"),
+    "repeat_queued": ("clock", "It’s time to ask {0} again", "A year has passed, so Shutline is asking again"),
+    "repeat_form": ("clock", "It’s time to ask {0} again", "A year has passed, so it’s time to ask again"),
     "not_listed": ("ok", "You checked {0} and weren’t listed", "You checked and weren’t listed"),
     "listed_again": ("you", "You found yourself on {0} again", "You found yourself listed again"),
     "reminder_queued": ("clock", "No answer from {0} yet, so a reminder is going out", "No answer yet, so a reminder is going out"),
@@ -887,7 +887,7 @@ def settings_page(profile, options, mailbox, view, suggest, checked, skipped, qu
 <a class="button" href="./email">Change account</a></div>'''
     else:
         account = '<p>Shutline can’t send or check replies until you connect.</p><a class="button primary" href="./email">Connect your email</a>'
-    again = f'''<input type="hidden" name="repeat_shown" value="1"><label class="choice"><input type="checkbox" name="repeat" value="yes"{" checked" if view["repeats"] else ""}><span><strong>Ask again every six months</strong>
+    again = f'''<input type="hidden" name="repeat_shown" value="1"><label class="choice"><input type="checkbox" name="repeat" value="yes"{" checked" if view["repeats"] else ""}><span><strong>Ask again every 12 months</strong>
 <small>Brokers can collect your data again after they delete it.</small></span></label>'''
     toggle = form(mode_choice(view["automatic"], suggest) + again + button("Save", "do", "suggestions", ""), "./settings", "fields") if mailbox else ""
     changes = "Shutline uses these from now on. Anything new under “Other details” is sent to brokers with an open request." if view["automatic"] else "If you change these, unsent messages stop and Shutline asks you to approve them again."

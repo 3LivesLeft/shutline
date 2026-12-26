@@ -46,6 +46,19 @@ def running_total(days, start, end):
     return points
 
 
+def smooth(points):
+    """An SVG path through every point. It never overshoots, so a running total never seems to dip or go too high."""
+    slopes = [(y1 - y0) / (x1 - x0) for (x0, y0), (x1, y1) in zip(points, points[1:])]
+    # The harmonic mean of the slopes on each side. It is flat where the total levels off.
+    middle = [2 * a * b / (a + b) if a * b > 0 else 0 for a, b in zip(slopes, slopes[1:])]
+    tangents = [slopes[0], *middle, slopes[-1]] if slopes else []
+    path = f"M{points[0][0]:.1f} {points[0][1]:.1f}"
+    for (x0, y0), (x1, y1), t0, t1 in zip(points, points[1:], tangents, tangents[1:]):
+        third = (x1 - x0) / 3
+        path += f"C{x0 + third:.1f} {y0 + t0 * third:.1f} {x1 - third:.1f} {y1 - t1 * third:.1f} {x1:.1f} {y1:.1f}"
+    return path
+
+
 def over_time(sent, completed, today=None):
     """Running totals of dated requests, with a table. None when there is only one day to show."""
     today = today or date.today()
@@ -87,9 +100,16 @@ def over_time(sent, completed, today=None):
             middle = min(max(middle, upper + 17), lower - 17)
             ends = {"sent": middle - 17, "completed": middle + 17}
         for name, points in series:
-            path = f"M{x(points[0][0]):.1f} {y(points[0][1]):.1f}" + "".join(
-                f"H{x(day):.1f}V{y(total):.1f}" for day, total in points[1:]) + f"H{right}"
-            parts.append(f'<path class="line {name}" d="{path}"/><circle class="dot {name}" cx="{right}" cy="{y(points[-1][1]):.1f}" r="5"/>'
+            places = [(x(day), y(total)) for day, total in points]
+            if points[-1][0] < today:
+                places.append((right, places[-1][1]))
+            parts.append(f'<path class="line {name}" d="{smooth(places)}"/>')
+            last = right
+            for across, up in reversed(places[:-1]):  # Points too close to tell apart share a dot.
+                if last - across >= 14:
+                    parts.append(f'<circle class="dot {name}" cx="{across:.1f}" cy="{up:.1f}" r="4"/>')
+                    last = across
+            parts.append(f'<circle class="dot {name}" cx="{right}" cy="{places[-1][1]:.1f}" r="5"/>'
                          f'<text class="end" x="{right + 11}" y="{ends[name] + 1:.1f}"><tspan>{points[-1][1]}</tspan>'
                          f'<tspan x="{right + 11}" dy="15">{name}</tspan></text>')
         for index, day in enumerate(changes):

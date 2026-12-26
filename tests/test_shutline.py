@@ -1419,8 +1419,8 @@ class Automatic(LateReplies):
     def rows(self):
         return self.sql("SELECT id, status, replaced_by FROM cases WHERE broker_id = 'cognism-uk' ORDER BY id")
 
-    def test_a_finished_request_is_repeated_once_after_six_months(self):
-        self.finished(180)
+    def test_a_finished_request_is_repeated_once_after_a_year(self):
+        self.finished(362)
         automation.drain_one()
         self.assertEqual(self.send.call_count, 0)
         self.assertIn("the next request is around", self.request("broker?id=cognism-uk"))
@@ -1432,7 +1432,7 @@ class Automatic(LateReplies):
         self.assertEqual(self.rows(), [(1, "Deleted", 2), (2, "Sent", None)])
         self.assertEqual(self.sql("SELECT COUNT(DISTINCT message_id) FROM deliveries"), [(2,)])
         page = self.request("broker?id=cognism-uk")
-        self.assertIn("Six months have passed", page)
+        self.assertIn("A year has passed", page)
         self.assertIn("Earlier requests", page)
         # The old answer is still in the inbox and must not finish the new request.
         self.unthreaded(6, "We have deleted your data.", date=format_datetime(datetime.now(timezone.utc) - timedelta(days=100)))
@@ -1443,7 +1443,7 @@ class Automatic(LateReplies):
         self.assertEqual(self.rows(), [(1, "Deleted", 2), (2, "Deleted", None)])
 
     def test_an_uncertain_repeat_is_not_sent_again(self):
-        self.finished(200)
+        self.finished(400)
         self.send.side_effect = TimeoutError
         for _ in range(3):
             automation.drain_one()
@@ -1465,7 +1465,7 @@ class Automatic(LateReplies):
         self.assertEqual((self.send.call_count, len(self.rows())), (0, 1))
 
     def test_repeats_can_be_stopped(self):
-        self.finished(200)
+        self.finished(400)
         self.request("settings", suggest="auto", repeat_shown="1")
         automation.drain_one()
         self.assertEqual(len(self.rows()), 1)
@@ -1486,7 +1486,7 @@ class Automatic(LateReplies):
         self.assertIn("Data deleted", self.request("broker?id=cognism-uk"))
 
     def test_repeats_ask_first_unless_automatic(self):
-        self.finished(200)
+        self.finished(400)
         self.request("settings", suggest="yes", repeat_shown="1", repeat="yes")
         automation.drain_one()
         self.assertEqual(self.send.call_count, 0)
@@ -1585,6 +1585,17 @@ class Charts(unittest.TestCase):
         chart = charts.over_time([day(5), day(5), day(9)], [day(12)], day(20))
         self.assertIn("3 sent and 1 completed", chart)
         self.assertIn('<th scope="row">12 Jan</th><td>3</td><td>1</td>', chart)
+        self.assertIn('class="dot sent"', chart)
+
+    def test_the_smooth_line_never_shows_a_total_that_was_not_reached(self):
+        points = [(0, 100), (10, 100), (12, 60), (50, 58), (51, 10), (90, 10)]
+        numbers = [float(n) for n in re.findall(r"[\d.]+", charts.smooth(points))]
+        curve = list(zip(numbers[::2], numbers[1::2]))
+        self.assertEqual(curve[::3], points)
+        for i in range(len(points) - 1):  # A curve stays within its control points.
+            (x0, y0), (x1, y1) = points[i], points[i + 1]
+            for x, y in curve[3 * i:3 * i + 4]:
+                self.assertTrue(x0 <= x <= x1 and y1 <= y <= y0, (x, y))
 
 
 class Directory(unittest.TestCase):

@@ -18,7 +18,7 @@ from store import DONE, address
 
 TOKEN = secrets.token_urlsafe()
 RETRY = timedelta(minutes=15)
-REPEAT_DAYS = 183  # Brokers can collect the same data again, so a finished request is repeated.
+REPEAT_DAYS = 365  # Brokers can collect the same data again, so a finished request is repeated.
 REPLY_DAYS, EXTRA_DAYS = 30, 14  # How long to wait for a first reply, and after a reminder or "two more weeks".
 FRESH = timedelta(days=2)  # Shutline only says that nobody replied if it has looked this recently.
 # Events that start the wait for an answer. An acknowledgement does not start it again.
