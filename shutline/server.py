@@ -318,6 +318,7 @@ class Handler(BaseHTTPRequestHandler):
             "pause": self.pause, "resume": self.resume, "check_replies": self.check_replies, "test_connection": self.test_connection,
             "save_smtp": self.save_smtp, "save_imap": self.save_imap, "disconnect": self.disconnect, "clear_details": self.clear_details,
             "add_case": self.add_case, "reply_test": self.reply_test, "send_case": self.send_case,
+            "breach_alerts": self.breach_alerts, "breach_done": self.breach_done,
         }
         return actions[fields["do"][0]](source, fields)
 
@@ -473,6 +474,15 @@ class Handler(BaseHTTPRequestHandler):
             db.execute("DELETE FROM mailbox")
             store.set_state(db, "reply_problem", None)
         return "settings?ok=disconnected"
+
+    def breach_alerts(self, _source, fields):
+        enabled = fields.get("alerts") == ["yes"]
+        mail.set_breach_alerts(enabled)
+        return "settings?ok=" + ("breach_on" if enabled else "breach_off") + "#breaches"
+
+    def breach_done(self, _source, fields):
+        mail.finish_breach(fields["breach"][0])
+        return ""
 
     def clear_details(self, _source, _fields):
         automation.clear_details()

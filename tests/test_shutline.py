@@ -1340,6 +1340,64 @@ class Automatic(LateReplies):
         self.assertEqual(self.status("cognism-uk"), "No data held")
         self.assertIn(("search", None, "SUBJECT", '"Personal data removal request"'), FakeMailbox.commands)
 
+    GENUINE = "Authentication-Results: mx.example; " + "x" * 300 + "; dmarc=pass header.from=haveibeenpwned.com\r\n"
+
+    def alert(self, n, subject="You're one of 5,000 people pwned in the Example <b>Shop</b> data breach", extra=GENUINE, **options):
+        self.unthreaded(n, "Secret text", options.pop("sender", "noreply@haveibeenpwned.com"), subject, extra=extra, **options)
+
+    def test_breach_alerts_are_off_until_chosen(self):
+        self.begin()
+        self.alert(5)
+        self.check()
+        self.assertNotIn("Example", self.request())
+        self.assertFalse(any("FROM" in command for command in FakeMailbox.commands))
+        self.assertIn("https://haveibeenpwned.com/NotifyMe", self.request("settings"))
+
+    def test_a_breach_alert_reaches_home_once(self):
+        self.begin()
+        self.assertIn("will look for breach alerts", self.request("settings", do="breach_alerts", alerts="yes"))
+        self.alert(5)
+        self.check()
+        self.assertIn("Your details were in the Example &lt;b&gt;Shop&lt;/b&gt; breach", self.request())
+        self.assertFalse(any("BODYSTRUCTURE" in command[2] or "BODY.PEEK[1" in command[2] for command in FakeMailbox.commands if command[0] == "fetch"))
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM replies"), [(0,)])
+        self.assertNotIn("Example", self.request(do="breach_done", breach=self.state("breaches")[0]["key"]))
+        self.check()
+        self.assertNotIn("Example", self.request())
+        self.alert(6, "Something new")  # Wording that we don't know is still an email from them.
+        self.check()
+        self.assertIn("Have I Been Pwned sent you an alert", self.request())
+        self.assertIn("won’t look for breach alerts", self.request("settings", do="breach_alerts"))
+        self.assertEqual((self.state("breaches"), self.state("breach_alerts")), (None, None))
+        self.assertNotIn("Have I Been Pwned sent", self.request())
+
+    def test_mail_that_is_not_a_genuine_new_alert(self):
+        self.begin()
+        self.request("settings", do="breach_alerts", alerts="yes")
+        for n, options in enumerate((
+            {"extra": ""}, {"extra": self.GENUINE.replace("pass", "fail")}, {"extra": self.GENUINE.replace("pass", "fail") + self.GENUINE},
+            {"sender": "noreply@haveibeenpwned.com.evil.example"}, {"sender": "noreply@have-i-been-pwned.com"},
+            {"subject": "Verify your email address"}, {"date": "Thu, 01 Jan 2015 10:00:00 +0000"}, {"date": "unknown"},
+        ), 5):
+            with self.subTest(options):
+                self.alert(n, **options)
+                self.check()
+                self.assertFalse(self.state("breaches"))
+
+    def test_a_problem_with_alerts_does_not_stop_replies(self):
+        self.begin()
+        self.request("settings", do="breach_alerts", alerts="yes")
+        self.reply(5, "We have deleted your data.")
+        with mock.patch.object(mail, "_find_breaches", side_effect=mail.imaplib.IMAP4.error):
+            self.check()
+        self.assertEqual(self.status("cognism-uk"), "Deleted")
+
+    def test_a_forged_reply_is_ignored_however_long_the_header_is(self):
+        self.begin()
+        self.unthreaded(5, "We have deleted your data.", extra="Authentication-Results: mx.example; " + "x" * 300 + "; dmarc=fail\r\n")
+        self.check()
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM replies"), [(0,)])
+
     def test_a_help_desk_reply_with_its_own_subject(self):
         for subject in ("Confirmation: Your request to exercise your Right to Erasure has been completed", "Data Subject Opt Out",
                         "Your request has been received", "Your privacy request"):

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.0
+
+### New
+
+- **Breach alerts.** Sign up for free alerts from Have I Been Pwned with the link under **Settings → Data breaches**. If you also turn on **Look for breach alerts**, Shutline shows new ones on Home. It's off unless you turn it on.
+  - Shutline sends nothing to Have I Been Pwned. It looks only at the sender, subject and date of their emails, and only shows an alert if your email provider confirms that it's genuine.
+  - It finds alerts that arrive in your connected inbox after you turn it on.
+
+### Fixed
+
+- Replies that your email provider marks as forged are now always ignored. Before, a long mail header could hide the result.
+
 ## 0.15.1
 
 ### Fixed

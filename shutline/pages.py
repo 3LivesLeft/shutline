@@ -42,6 +42,7 @@ MESSAGES = {
     "added": "Added.", "auto_on": "Done. Shutline takes it from here.", "restored": "Added back. Shutline will contact them shortly.", "undone": "Undone. Tell us what they said.", "reminded": "Approved. Your reminders will be sent in the background.", "waiting": "OK. Shutline will check again in two weeks.",
     "reminder_cancelled": "That reminder won’t be sent.", "added_details": "Approved. Those details will be sent in the background.",
     "cancel_addition": "Those details won’t be sent to this broker.", "saved_more": "Your details are saved. Choose who should get the new ones.", "sent": "Sent.", "suggest_on": "Suggested outcomes are on.", "suggest_off": "Suggested outcomes are off.",
+    "breach_on": "Shutline will look for breach alerts.", "breach_off": "Shutline won’t look for breach alerts. Any it had found are forgotten.",
 }
 ERRORS = {
     "invalid": "Something in that form wasn’t right. Check it and try again.",
@@ -422,10 +423,31 @@ def task(case):
     return "you", f"{name} needs something from you", "Check their reply in your inbox.", "Open steps"
 
 
+def breach_row(breach, first):
+    """Links only to the Have I Been Pwned home page, never to anything in the email."""
+    heading = f"Your details were in the {e(breach['name'])} breach" if breach["name"] else "Have I Been Pwned sent you an alert"
+    action = link_out("https://haveibeenpwned.com/", "See what leaked", "button small-button" + (" primary" if first else ""))
+    done = form(f'<input type="hidden" name="breach" value="{e(breach["key"])}">' + button("Done", "do", "breach_done", "small-button"))
+    return row("you", "warn", heading, f"Alert sent: {when(breach['at'])}. Search for your email address on their site, then change any password that leaked.",
+               f'<div class="actions">{action}{done}</div>')
+
+
+def breach_card(enabled, connected):
+    choice = form(f'''<label class="choice"><input type="checkbox" name="alerts" value="yes"{" checked" if enabled else ""}><span><strong>Look for breach alerts</strong>
+<small>Shutline checks your inbox for emails from Have I Been Pwned and shows new alerts on Home. It looks only at the sender, subject and date.</small></span></label>'''
+                  + button("Save", "do", "breach_alerts", ""), "./settings", "fields") if connected else ""
+    return f'''<section class="card" id="breaches"><h2>Data breaches</h2>
+<p class="small">Have I Been Pwned is a free service that emails you if your address appears in a new data breach. Sign up once for each address you use. Shutline doesn’t send them anything.</p>
+<p>{link_out("https://haveibeenpwned.com/NotifyMe", "Get breach alerts", "button")}</p>{choice}</section>'''
+
+
 def needs_list(view):
     items = []
     for index, need in enumerate(view["needs"]):
         kind = need["kind"]
+        if kind == "breach":
+            items.append(breach_row(need["breach"], index == 0))
+            continue
         if kind == "case":
             symbol, heading, text, label = task(need["case"])
             url = case_url(need["case"])
@@ -947,6 +969,7 @@ def settings_page(profile, options, mailbox, view, suggest, checked, skipped, qu
 <p class="small">{changes}</p>{form(detail_fields(profile) + button("Save my details", "do", "save_details"), "./settings", "fields")}</section>
 <section class="card" id="email"><h2>Email connection</h2>{account}</section>
 <section class="card" id="automation"><h2>Automation</h2>{sending_card(view, "./settings")}{toggle}{left_out}</section>
+{breach_card(view["breach_alerts"], bool(mailbox))}
 <a class="card more-link" href="./advanced"><span class="grow"><strong>Advanced</strong><small>Mail servers, reply test and requests you add yourself</small></span>{icon("go")}</a></div>''', query)
 
 
