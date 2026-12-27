@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.15.1
+
+### Fixed
+
+- **More replies are matched.** Some brokers answer with a new subject, or from another address. Shutline now matches those too.
+- **More answers are understood**, including the wording used by Fifty, RevOptimal and Pipl.
+- **"Please use our privacy centre" now needs you.** If a broker, such as People Data Labs, asks you to make the request on its site, it appears under **Needs you** instead of waiting for an answer.
+
+After the update, Shutline looks again at the emails that arrived since your oldest open request, so earlier replies can be picked up. If it gets one wrong, use **Undo** on the broker's page.
+
 ## 0.15.0
 
 ### New

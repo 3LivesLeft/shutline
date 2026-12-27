@@ -155,6 +155,43 @@ class TriageRules(unittest.TestCase):
                 answer = triage.suggest("Hi,\n\n" + body + self.FOOTER)
                 self.assertEqual((answer or {}).get("outcome"), outcome)
 
+    FIFTY = ("Hello,\n\nThis is a confirmation that we have received your request.\n\n"
+             "Under the GDPR, you have the right to have your data erased by the controller. That information is described in our privacy policy.\n\n"
+             "We have now processed your request and if any data was found associated to the personal information you provided, it has been removed. "
+             "Your email address(es) provided have also been added to our opt-out list.\n\n"
+             "If you would like to learn more, please visit our opt out page.")
+    ERASURE = ("We are writing to confirm that your request to exercise your Right to Erasure has been completed in accordance with our legal "
+               "requirements and the practices outlined in our Privacy Policy: (https://broker.example/privacy).")
+    RESTRICTION = "We are writing to confirm that your request to exercise your Right to Restriction of Processing has been completed."
+    NO_PROFILES = "We did not find any profiles in our system that match the data points provided."
+    PRIVACY_CENTER = ("Thank you for contacting the Privacy team. We have received your message.\n\n"
+                      "To ensure a timely response, please submit your individual rights request through our Privacy Center.\n\n"
+                      "If your request cannot be completed through the Privacy Center, a member of our Privacy team will review it and respond as appropriate.\n\n"
+                      "Please do not send identity documents by email unless we specifically ask you to.")
+
+    def test_wording_from_real_replies(self):
+        for outcome, body in (
+            ("deleted", self.FIFTY), ("acknowledged", self.RESTRICTION), ("no_data", self.NO_PROFILES), ("action_needed", self.PRIVACY_CENTER),
+            ("deleted", self.ERASURE + "\n\nAdditionally, we have also taken steps within our system to ensure that your personal data will not be "
+                        "collected, stored, shared, or processed in the future by Broker."),
+        ):
+            with self.subTest(body):
+                self.assertEqual((triage.suggest("Hi Alex,\n\n" + body + self.FOOTER) or {}).get("outcome"), outcome)
+
+    def test_wording_that_only_looks_like_those(self):
+        for body in (
+            "Under the GDPR, you have the right to have your data erased by the controller.",
+            "If any data was found associated to the personal information you provided, it will be removed.",
+            "We have now processed your request and if any data was found associated to the personal information you provided, it has been removed from one system.",
+            "Your request to exercise your Right to Erasure has not been completed.",
+            "Your request to exercise your Right to Access has been completed.",
+            "Your request to exercise your Right to Erasure has been completed in accordance with our legal requirements, except for your invoices.",
+            self.ERASURE + " However, we still hold your profile.",
+            "We did not find any profiles in our marketing system that match the data points provided, but we hold others.",
+        ):
+            with self.subTest(body):
+                self.assertNotIn((triage.suggest("Hi,\n\n" + body + self.FOOTER) or {}).get("outcome"), COMPLETED)
+
     def test_answers_that_are_not_final(self):
         for body in (
             'We do not hold any matching records under that address, but we hold other data about you.',
@@ -1302,6 +1339,59 @@ class Automatic(LateReplies):
         self.check()
         self.assertEqual(self.status("cognism-uk"), "No data held")
         self.assertIn(("search", None, "SUBJECT", '"Personal data removal request"'), FakeMailbox.commands)
+
+    def test_a_help_desk_reply_with_its_own_subject(self):
+        for subject in ("Confirmation: Your request to exercise your Right to Erasure has been completed", "Data Subject Opt Out",
+                        "Your request has been received", "Your privacy request"):
+            with self.subTest(subject):
+                self.assertTrue(mail.ABOUT_REQUEST.search(subject))
+        for subject in ("Your weekly news", "We’ve updated our privacy policy", "Your quote request", "Data for your sales team"):
+            with self.subTest(subject):
+                self.assertFalse(mail.ABOUT_REQUEST.search(subject))
+        self.begin()
+        self.unthreaded(5, TriageRules.NO_PROFILES, subject="Data Subject Opt Out")
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "No data held")
+
+    def test_a_reply_from_an_address_listed_for_the_broker(self):
+        self.begin()
+        with mock.patch.dict(directory.BROKERS["cognism-uk"], {"reply_from": ["noreply@notices.example"]}):
+            self.unthreaded(5, TriageRules.PRIVACY_CENTER, "other@notices.example", "Your request has been received")
+            self.check()
+            self.assertEqual(self.status("cognism-uk"), "Sent")
+            self.unthreaded(6, TriageRules.PRIVACY_CENTER, "noreply@notices.example", "Your request has been received")
+            self.check()
+            self.assertEqual(self.status("cognism-uk"), "Action needed")
+
+    def test_an_update_finds_replies_that_were_passed_over(self):
+        self.begin()
+        with mock.patch.object(mail, "ABOUT_REQUEST", re.compile("(?!)")), mock.patch.object(FakeMailbox, "no_subject_search", True):
+            self.unthreaded(1, TriageRules.NO_PROFILES, subject="Data Subject Opt Out")
+            self.fill_inbox(2, 300)
+            self.check()
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "Sent")
+        with mock.patch.object(triage, "RULES", triage.RULES + 1):
+            mail.read_unclear_again()
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "No data held")
+        self.assertRegex(next(c[3] for c in FakeMailbox.commands if c[2] == "SINCE"), r"^\d{1,2}-[A-Z][a-z]{2}-\d{4}$")
+
+    def test_an_update_reads_a_receipt_again(self):
+        self.begin()
+        self.unthreaded(5, TriageRules.FIFTY, date=format_datetime(datetime.now(timezone.utc)))
+        receipt = {"outcome": "acknowledged", "quote": "We have received your request.", "asks_details": False}
+        with mock.patch.object(triage, "suggest", return_value=receipt):
+            self.check()
+            for step in (1, 2):  # Reading it again without a better answer adds nothing to the history.
+                with mock.patch.object(triage, "RULES", triage.RULES + step):
+                    mail.read_unclear_again()
+                self.check()
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM events WHERE kind = 'acknowledged'"), [(1,)])
+        self.assertEqual(self.status("cognism-uk"), "Sent")
+        mail.read_unclear_again()
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "Deleted")
 
     def test_unthreaded_mail_that_does_not_clearly_match(self):
         self.begin()

@@ -8,7 +8,7 @@ import smtplib
 import ssl
 import threading
 import unicodedata
-from datetime import timezone
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from email.parser import BytesHeaderParser
 from email.policy import default
@@ -57,6 +57,11 @@ MAIL_PROVIDERS = {
 }
 REPLY_LOCK = threading.Lock()
 REPLY_HEADERS = "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID IN-REPLY-TO REFERENCES SUBJECT FROM DATE AUTHENTICATION-RESULTS)])"
+# Subjects a help desk writes itself when it answers a privacy request.
+ABOUT_REQUEST = re.compile(
+    r"\byour (?:(?:privacy|data|personal|removal|deletion|erasure|opt[- ]?out) ){0,2}request\b|\bdata subject\b|\bopt[- ]?out\b|\berasure\b"
+    r"|\b(?:privacy|data|removal|deletion|dsar) request\b", re.I)
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 OPEN_STATUSES = ("Sent", "Action needed", "Awaiting email confirmation", "Confirmation link failed", "No reply")
 
 
@@ -278,11 +283,17 @@ def suggest_outcomes(mailbox, matched, sent=None):
 
 
 def read_unclear_again():
-    """After the rules improve, look again at replies they could not understand. A reply the user has judged is left alone."""
+    """After the rules improve, look again at replies they could not understand or took for a receipt, and at emails they didn't match.
+    An outcome the user undid is left alone."""
     with REPLY_LOCK, store.connect(write=True) as db:
         if store.get_state(db, "rules") != triage.RULES:
             db.execute("""UPDATE replies SET triage_state = NULL WHERE triage_state = 'unclear'
                           AND case_id NOT IN (SELECT case_id FROM events WHERE kind = 'undone')""")
+            if store.get_state(db, "automatic"):
+                db.execute("""UPDATE replies SET triage_state = NULL WHERE triage_state = 'reviewed' AND case_id IN
+                              (SELECT id FROM cases WHERE status = 'Sent' AND id IN (SELECT case_id FROM events WHERE kind = 'acknowledged'))
+                              AND case_id NOT IN (SELECT case_id FROM events WHERE kind IN ('undone', 'you_replied'))""")
+            store.set_state(db, "reply_seen", {})  # The next check goes back to the first open request.
             store.set_state(db, "rules", triage.RULES)
 
 
@@ -319,14 +330,17 @@ def _reply_senders(db):
             WHERE c.is_test = 0 AND c.replaced_by IS NULL AND c.status IN ({','.join('?' * len(OPEN_STATUSES))})""", OPEN_STATUSES
     ).fetchall()
     # A whole domain counts only for brokers in the directory. Others could use a shared one, such as gmail.com.
-    return [(case_id, recipient.lower() if broker not in directory.BROKERS else "@" + recipient.lower().rpartition("@")[2], sent)
-            for case_id, recipient, broker, sent in rows if "@" in recipient]
+    allowed = [(case_id, recipient.lower() if broker not in directory.BROKERS else "@" + recipient.lower().rpartition("@")[2], sent)
+               for case_id, recipient, broker, sent in rows if "@" in recipient]
+    # Some brokers answer from another address, listed exactly in the directory.
+    return allowed + [(case_id, other, sent) for case_id, _, broker, sent in rows for other in directory.BROKERS.get(broker, {}).get("reply_from", ())]
 
 
 def _match_sender(header, senders):
     """The one open request this message can belong to, or None if there is any doubt."""
     sender = parseaddr(_header(header, "From"))[1].lower()
-    if "@" not in sender or directory.SUBJECT.lower() not in _header(header, "Subject").lower():
+    subject = _header(header, "Subject")
+    if "@" not in sender or directory.SUBJECT.lower() not in subject.lower() and not ABOUT_REQUEST.search(subject):
         return None
     if re.search(r"\bdmarc=fail", _header(header, "Authentication-Results"), re.I):
         return None  # The mail provider says the sender's address is forged.
@@ -355,14 +369,17 @@ def _folder_id(mailbox, settings):
     return [settings["host"], settings["username"], settings["folder"], validity[0].decode("ascii")]
 
 
-def _find_replies(mailbox, known, senders=(), after=None):
-    """Match message headers to requests. Looks at the latest 100 messages and every one numbered above `after`.
+def _find_replies(mailbox, known, senders=(), after=None, since=None):
+    """Match message headers to requests. Looks at the latest 100 messages and every one numbered above `after`, or else dated from `since`.
     Returns replies, their mailbox IDs and the highest number seen."""
     everything = sorted(_search(mailbox, "ALL"), key=int)
     newest = int(everything[-1]) if everything else after
     recent = set(everything[-100:])
     if after is not None:
         recent.update(uid for uid in everything if int(uid) > after)
+    elif since:
+        day = datetime.fromisoformat(since) - timedelta(days=1)  # The server may use another time zone.
+        recent.update(_search(mailbox, "SINCE", f"{day.day}-{MONTHS[day.month - 1]}-{day.year}"))
     try:  # In a busy inbox, replies are soon no longer among the latest messages.
         recent.update(_search(mailbox, "SUBJECT", f'"{directory.SUBJECT}"')[-100:])
     except imaplib.IMAP4.abort:
@@ -423,17 +440,17 @@ def sync_replies(check_connection=False):
             )}
         if not settings or not known and not check_connection:
             return 0
-        suggestions = []
+        suggestions, unread = [], []
         with open_mailbox(settings) as mailbox:
             if not known:
                 return 0
             folder = _folder_id(mailbox, settings)
             after = seen["uid"] if folder and seen.get("folder") == folder else None
-            found, uids, newest = _find_replies(mailbox, known, senders, after)
+            since = min((at for *_, at in senders if at), default=None) if folder else None
+            found, uids, newest = _find_replies(mailbox, known, senders, after, since)
             if use_triage:
-                suggestions = suggest_outcomes(mailbox, [
-                    (*reply, uid) for reply, uid in uids.items() if reply not in settled and reply[0] in still_open
-                ], sent)
+                unread = [(*reply, uid) for reply, uid in uids.items() if reply not in settled and reply[0] in still_open]
+                suggestions = suggest_outcomes(mailbox, unread, sent)
         new = 0
         with store.connect(write=True) as db:
             for reply in found:
@@ -448,7 +465,8 @@ def sync_replies(check_connection=False):
                 """UPDATE replies SET suggestion = ?, triage_state = ?
                    WHERE case_id = ? AND message_key = ? AND triage_state IS NULL""", suggestions
             )
-            if folder and newest is not None:  # Saved only after a complete check, so a failed one is repeated in full.
+            # Saved only after a complete check, so one that failed or left replies unread is repeated in full.
+            if folder and newest is not None and len(suggestions) == len(unread):
                 store.set_state(db, "reply_seen", {"folder": folder, "uid": newest})
         return new
 
