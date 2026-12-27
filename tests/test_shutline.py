@@ -1363,6 +1363,20 @@ class Automatic(LateReplies):
             self.check()
             self.assertEqual(self.status("cognism-uk"), "Action needed")
 
+    def test_a_reply_through_a_service_that_other_companies_use(self):
+        self.begin()
+        subject = "Confirmation: Your request to exercise your Right to Erasure has been completed"
+        with mock.patch.dict(directory.BROKERS["cognism-uk"], {"reply_via": ["noreply@service.example"]}):
+            for n, extra in enumerate(("", "Reply-To: privacy@another.example\r\n", "Reply-To: privacy@notcognism.com\r\n"), 5):
+                with self.subTest(extra):
+                    self.unthreaded(n, TriageRules.ERASURE, "noreply@service.example", subject, extra=extra)
+                    self.check()
+                    self.assertEqual((self.status("cognism-uk"), self.sql("SELECT COUNT(*) FROM replies")), ("Sent", [(0,)]))
+            self.unthreaded(9, TriageRules.ERASURE, "noreply@service.example", subject, extra="Reply-To: privacy@cognism.com\r\n")
+            self.check()
+            self.assertEqual(self.status("cognism-uk"), "Deleted")
+        self.assertIn("REPLY-TO", mail.REPLY_HEADERS)
+
     def test_an_update_finds_replies_that_were_passed_over(self):
         self.begin()
         with mock.patch.object(mail, "ABOUT_REQUEST", re.compile("(?!)")), mock.patch.object(FakeMailbox, "no_subject_search", True):

@@ -56,7 +56,7 @@ MAIL_PROVIDERS = {
     },
 }
 REPLY_LOCK = threading.Lock()
-REPLY_HEADERS = "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID IN-REPLY-TO REFERENCES SUBJECT FROM DATE AUTHENTICATION-RESULTS)])"
+REPLY_HEADERS = "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID IN-REPLY-TO REFERENCES SUBJECT FROM REPLY-TO DATE AUTHENTICATION-RESULTS)])"
 # Subjects a help desk writes itself when it answers a privacy request.
 ABOUT_REQUEST = re.compile(
     r"\byour (?:(?:privacy|data|personal|removal|deletion|erasure|opt[- ]?out) ){0,2}request\b|\bdata subject\b|\bopt[- ]?out\b|\berasure\b"
@@ -330,10 +330,24 @@ def _reply_senders(db):
             WHERE c.is_test = 0 AND c.replaced_by IS NULL AND c.status IN ({','.join('?' * len(OPEN_STATUSES))})""", OPEN_STATUSES
     ).fetchall()
     # A whole domain counts only for brokers in the directory. Others could use a shared one, such as gmail.com.
-    allowed = [(case_id, recipient.lower() if broker not in directory.BROKERS else "@" + recipient.lower().rpartition("@")[2], sent)
-               for case_id, recipient, broker, sent in rows if "@" in recipient]
-    # Some brokers answer from another address, listed exactly in the directory.
-    return allowed + [(case_id, other, sent) for case_id, _, broker, sent in rows for other in directory.BROKERS.get(broker, {}).get("reply_from", ())]
+    senders = []
+    for case_id, recipient, broker, sent in rows:
+        if "@" not in recipient:
+            continue
+        listed, recipient = directory.BROKERS.get(broker), recipient.lower()
+        own = "@" + recipient.rpartition("@")[2] if listed else recipient
+        senders.append((case_id, own, None, sent))
+        if listed:
+            # Some brokers answer from another address of theirs, or through a service that also writes for other companies.
+            # Mail from such a service counts only if replies to it go to the broker.
+            senders += [(case_id, other, None, sent) for other in listed.get("reply_from", ())]
+            senders += [(case_id, other, own, sent) for other in listed.get("reply_via", ())]
+    return senders
+
+
+def _allows(allowed, sender):
+    """An allowed sender is one address, or a domain with everything below it."""
+    return sender == allowed or allowed[0] == "@" and (sender.endswith(allowed) or sender.endswith("." + allowed[1:]))
 
 
 def _match_sender(header, senders):
@@ -344,9 +358,10 @@ def _match_sender(header, senders):
         return None
     if re.search(r"\bdmarc=fail", _header(header, "Authentication-Results"), re.I):
         return None  # The mail provider says the sender's address is forged.
+    reply_to = parseaddr(_header(header, "Reply-To"))[1].lower()
     matches = [
-        (case_id, sent) for case_id, allowed, sent in senders
-        if sender == allowed or allowed[0] == "@" and (sender.endswith(allowed) or sender.endswith("." + allowed[1:]))
+        (case_id, sent) for case_id, allowed, answers_to, sent in senders
+        if _allows(allowed, sender) and (answers_to is None or _allows(answers_to, reply_to))
     ]
     if len(matches) != 1:
         return None
