@@ -427,6 +427,9 @@
     "source": "https://privacy.peopledatalabs.com/policies?name=privacy-policy",
     "checked": "2026-12-26",
     "email": "privacy@peopledatalabs.com",
+    "reply_from": [
+      "noreply@privacy-auto.pdlnotices.com"
+    ],
     "email_template": "Hello,\n\nPlease check whether you hold a profile or contact details about me. If you do, please delete them, stop sharing them with your customers and keep only what you need to make sure they are not added again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
   },
   {
@@ -716,6 +719,9 @@
     "source": "https://revoptimal.com/eea-uk-privacy/",
     "checked": "2026-12-26",
     "email": "privacy@revoptimal.com",
+    "reply_via": [
+      "noreply@trustsuperset.com"
+    ],
     "email_template": "Hello,\n\nPlease check whether you hold personal data about me. If you do, I object to its use for marketing and advertising. Please delete it and make sure it is not used for these purposes again. Please confirm the outcome.\n\nName: {first_name} {last_name}\nEmail: {email}\nCountry: {country}\n\nThank you."
   },
   {

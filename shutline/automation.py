@@ -343,8 +343,8 @@ def run_automatic(db):
 
 def _apply_reply(db, reply_id):
     """Record what a reply means. The sentence and the earlier status are kept, so that the user can undo it."""
-    case_id, state, suggestion, sender, subject, status = db.execute(
-        """SELECT r.case_id, r.triage_state, r.suggestion, r.sender, r.subject, c.status FROM replies r JOIN cases c ON c.id = r.case_id
+    case_id, state, suggestion, sender, subject, received, status = db.execute(
+        """SELECT r.case_id, r.triage_state, r.suggestion, r.sender, r.subject, r.received, c.status FROM replies r JOIN cases c ON c.id = r.case_id
            WHERE r.rowid = ?""", (reply_id,)).fetchone()
     if status not in OPEN_STATUSES:
         if state == "pending":
@@ -370,7 +370,7 @@ def _apply_reply(db, reply_id):
         if target != status:
             store.set_status(db, case_id, target)
     else:
-        _acknowledge(db, case_id, status)
+        _acknowledge(db, case_id, status, received)
 
 
 def undo_reply(reply_id):
@@ -509,8 +509,10 @@ def record_outcome(case_id, outcome):
             settle_suggestions(db, case_id)
 
 
-def _acknowledge(db, case_id, status):
-    store.log(db, "acknowledged", case_id)
+def _acknowledge(db, case_id, status, received=None):
+    # A reply that is read again after an update is already in the history.
+    if not received or not db.execute("SELECT 1 FROM events WHERE case_id = ? AND kind = 'acknowledged' AND at >= ?", (case_id, received)).fetchone():
+        store.log(db, "acknowledged", case_id)
     if status == "No reply":  # They answered after the user stopped waiting.
         store.set_status(db, case_id, "Sent")
 

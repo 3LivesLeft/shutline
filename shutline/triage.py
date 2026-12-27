@@ -14,7 +14,7 @@ from html.parser import HTMLParser
 MAX_PART_BYTES = 256 * 1024
 MAX_TEXT = 12000
 MAX_QUOTE = 240
-RULES = 4  # Raise this when the rules change, so that unclear replies are read again.
+RULES = 5  # Raise this when the rules change, so that unclear replies are read again.
 
 def _rx(*patterns):
     return re.compile("|".join(f"(?:{pattern})" for pattern in patterns), re.I)
@@ -56,6 +56,8 @@ POLICY = (
     rf"(?:[\w.'-]+(?: [\w.'-]+){{0,2}} is an? [\w -]{{1,60}}: )?we do not {GATHER}(?:(?:, | or |, or ){GATHER})* (?:personal|private|consumer) "
     r"email addresses(?: from (?:consumer|personal|free|public) email (?:providers|services)(?: such as \w+(?:(?:, | or | and )\w+){0,3})?)?,? and "
 )
+PRACTICE = r"(?:legal (?:requirements|obligations)|(?:applicable |data protection )?laws?|(?:the )?gdpr|privacy policy|(?:the )?(?:practices|terms) (?:outlined|described|set out) in our privacy policy)"
+POLICY_LINK = r"(?::? ?[(<]*https?://[^\s()<>]+[)>]*)?"
 SEARCHED = r"(?:(?:have )?(?:searched|checked|reviewed) our (?:systems|records|databases?)(?: (?:using|for) [\w' ]{1,60})? (?:and|but) )?"
 LEAD = (
     r"(?:(?:dear|hi|hello|hey)(?: [\w'.-]+){0,3}, )?"
@@ -78,6 +80,11 @@ COMPLETED_FORMS = {
             rf"we no longer (?:hold|have|store) any (?:of your )?{THINGS}(?: {YOU} you)?",
             r"your (?:data )?(?:erasure|deletion|removal) request (?:is|has been) (?:now )?completed?",
             rf"{HAVE}completed your (?:data )?(?:erasure|deletion|removal) request",
+            rf"your request to exercise your right (?:to|of) (?:erasure|deletion|be forgotten) {BEEN}completed"
+            rf"(?: in accordance with (?:our )?{PRACTICE}(?: and (?:our )?{PRACTICE})?{POLICY_LINK})?",
+            # Either they held nothing or it is gone.
+            rf"{HAVE}(?:processed|completed|actioned) your (?:\w+ )?request,? and,? if any {THINGS} (?:was|were) found "
+            rf"(?:associated (?:to|with)|linked to|relating to|matching) (?:{PERSON}|the personal (?:information|details|data){GIVEN}),? (?:it|they) {BEEN}{ERASED}",
             rf"{HAVE}(?:processed|completed|actioned) your (?:\w+ )?request and (?:have )?{ADVERB}{ERASED} (?:all (?:of )?)?your {THINGS}(?: from {SYSTEMS})?",
             rf"your (?:\w+ )?request {BEEN}(?:processed|completed|actioned) and (?:all (?:of )?)?your {THINGS} {BEEN}{ERASED}(?: from {SYSTEMS})?",
             rf"{HAVE}{ERASED} (?:all |any )(?:the )?{THINGS} {YOU} {YOURS}(?: from {SYSTEMS})?",
@@ -88,7 +95,7 @@ COMPLETED_FORMS = {
             rf"(?:you|your (?:{THINGS}|email address)) {BEEN}(?:suppressed|opted out|unsubscribed){MARKETING}(?:,? and {AFTERWARDS})?",
             r"you have (?:now |successfully )*unsubscribed",
             rf"{HAVE}(?:added|registered|placed|put|entered) (?:you|your [\w ]{{1,40}}) (?:to|on|onto|in|with) our (?:marketing )?{SUPPRESSION}(?: so that .*)?",
-            rf"your [\w ]{{1,40}} (?:{BEEN}(?:added|registered|placed|put|entered) (?:to|on|onto|in|with)|(?:is|are) now on) our (?:marketing )?{SUPPRESSION}(?: so that .*)?",
+            rf"your (?:email address\(es\)|[\w ]{{1,40}})(?: provided)? (?:{BEEN}(?:added|registered|placed|put|entered) (?:to|on|onto|in|with)|(?:is|are) now on) our (?:marketing )?{SUPPRESSION}(?: so that .*)?",
             rf"{HAVE}{ERASED} (?:you|your (?:{THINGS}|name|email address)) from (?:all |any )?(?:of )?(?:our |the )?{LIST}",
             rf"your (?:{THINGS}|name|email address) {BEEN}{ERASED} from (?:all |any )?(?:of )?(?:our |the )?{LIST}",
             rf"{HAVE}(?:actioned|processed|applied|upheld) your (?:objection|opt[- ]?out)(?: to{MARKETING})?",
@@ -108,6 +115,7 @@ COMPLETED_FORMS = {
             rf"there (?:is|are|was|were) no (?:matching )?{HELD} {YOU} {PERSON}(?: {OURS})?",
             rf"your (?:name|details|email(?: address)?|data|information) (?:is|are) not (?:held |stored |present )?{OURS}",
             rf"(?:{POLICY})?(?:we|i)(?:'ve| have) (?:checked|verified|confirmed) that {EMAILED} is not (?:held |stored |present |listed )?{OURS}",
+            rf"(?:we|i) (?:did|do|could) not (?:find|have|locate|identify) any (?:matching )?{HELD} {OURS} (?:that )?match(?:es|ing)? (?:{PERSON}|the data points{GIVEN})",
             r"i(?:'ve| have) had a look and we have no record of you(?: in any of our databases)?",
             rf"(?:we|i) (?:were|was|are|am) (?:unable|not able) to (?:find|locate|identify) (?:any |a )?(?:matching )?{THINGS} {YOU} {YOURS}",
             rf"(?:(?:we|i) )?{SEARCHED}no (?:matching )?{THINGS} (?:was|were|could be) (?:found|located)(?: {YOU} {YOURS})?",
@@ -127,6 +135,9 @@ UNFINISHED = _rx(
 )
 SUPPRESSION_COPY = _rx(r"\b(?:suppress(?:ion|ed)?|minim(?:um|al)|do[- ]not[- ]contact|opt[- ]?out|record of (?:this|your) request|searches|see(?:ing)? it)\b")
 MENTIONS_COMPLETION = _rx(rf"\b(?:{ERASED}|suppressed|unsubscribed|opted out)\b")
+
+# Explaining a right says nothing about this request.
+RIGHTS = _rx(rf"^(?:under (?:the )?(?:uk )?[\w ]{{2,40}}, )?you (?:may )?have the right to have your {THINGS} {ERASED}(?: by the controller)?[.]?$")
 
 REFUSED = _rx(
     r"\b(?:unable to|cannot|not able to|will not(?: be)?|decline to|refuse to|not (?:required|obliged) to)"
@@ -162,6 +173,8 @@ RECEIPT = _rx(
     r"\b(?:is|are) (?:scheduled|due|queued|marked) (?:for|to be) (?:removal|deletion|erasure|suppression|removed|deleted|erased|suppressed)",
     r"\b(?:dealing with|working on|processing) your request\b", r"\bwe have (?:\d+ days|one (?:calendar )?month) to respond\b",
     r"\b(?:is|are) (?:currently |now )?(?:being (?:processed|reviewed|investigated)|under review)",
+    # Restricted data is still held, so this doesn't finish a request to delete it.
+    r"\bright (?:to|of) restriction of processing has been completed\b",
 )
 IDENTITY = _rx(r"\b(?:passport|driving licen[cs]e|photo id|proof of (?:id|identity|address)|utility bill)\b")
 ASK = _rx(
@@ -178,6 +191,8 @@ ASK = _rx(
 REDIRECT = _rx(
     r"\bplease (?:exercise your (?:\w+ )?rights?|(?:submit|make|send) your (?:\w+ )?requests?)\b.*\b(?:via|through|using|on) our\b",
 )
+# "Please submit your request through our Privacy Center" means that this email won't do, even if they received it.
+ELSEWHERE = _rx(r"^(?:to [\w ]{1,60}, )?please (?:submit|make) your (?:\w+ ){0,3}requests? (?:via|through|using|on) our\b")
 BLOCKING = _rx(
     r"\bbefore we can\b", r"\b(?:cannot|unable to|not able to)\b.*\b(?:until|unless|without)\b",
     r"\b(?:to|so (?:that )?(?:we|i) can) (?:proceed|continue|process|progress|complete|action|verify)\b",
@@ -274,6 +289,8 @@ def suggest(text):
         if completed:
             found.setdefault(completed, original)
             continue
+        if RIGHTS.search(sentence):
+            continue
         if OPTIONAL.search(sentence):
             optional = True
             continue
@@ -292,6 +309,9 @@ def suggest(text):
             found.setdefault("receipt", original)
         if REDIRECT.search(sentence):
             redirects.append(original)
+        if ELSEWHERE.search(sentence) and not CONDITIONAL.search(sentence):
+            asks.append(original)
+            blocking.append(original)
         if ASK.search(sentence) and not re.match(r"if\b", sentence, re.I):
             asks.append(original)
             if BLOCKING.search(sentence) or IDENTITY.search(sentence):
