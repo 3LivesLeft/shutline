@@ -77,7 +77,9 @@ section { display: flex; flex-direction: column; gap: .65rem; }
 .feed h3 { font-weight: 450; }
 .needs > li { flex-wrap: wrap; }
 .needs .grow { flex-basis: 11rem; }
-.needs .button { margin-left: 54px; }
+.needs .button, .needs .actions { margin-left: 54px; }
+.needs .actions { flex: 1 1 11rem; }
+.needs .actions .button { margin-left: 0; }
 .links > li { padding: 0; }
 .links { overflow: hidden; }
 .links:not(:has(> :not([hidden]))) { display: none; }
@@ -202,7 +204,7 @@ legend { font-size: 1.1rem; font-weight: 650; line-height: 1.3; margin-bottom: .
 
 @media (min-width: 600px) {
     .needs > li { flex-wrap: nowrap; align-items: center; }
-    .needs .button { margin-left: 0; }
+    .needs .button, .needs .actions { margin-left: 0; }
     .slim, main.slim { max-width: 30rem; margin-inline: auto; width: 100%; }
     div.slim { display: flex; flex-direction: column; gap: 1.4rem; }
 }

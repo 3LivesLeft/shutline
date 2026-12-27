@@ -62,6 +62,10 @@ ABOUT_REQUEST = re.compile(
     r"\byour (?:(?:privacy|data|personal|removal|deletion|erasure|opt[- ]?out) ){0,2}request\b|\bdata subject\b|\bopt[- ]?out\b|\berasure\b"
     r"|\b(?:privacy|data|removal|deletion|dsar) request\b", re.I)
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+# Have I Been Pwned says that all its email comes from this address: https://haveibeenpwned.com/FAQs
+BREACH_SENDER = "noreply@haveibeenpwned.com"
+NOT_AN_ALERT = re.compile(r"\b(?:verify|verification|confirm|confirmation|sign[- ]?in|log[- ]?in|api key|receipt|invoice|unsubscribed?)\b", re.I)
+BREACH_NAME = re.compile(r"\bin the (.{1,80}?) (?:data )?breach\b", re.I)
 OPEN_STATUSES = ("Sent", "Action needed", "Awaiting email confirmation", "Confirmation link failed", "No reply")
 
 
@@ -321,6 +325,17 @@ def _received(header):
         return None
 
 
+def _verdict(header):
+    """What the mail provider says about the sender: "fail", "pass" or None. Read in full, because the result can come late in a long header."""
+    try:
+        results = " ".join(str(value) for value in header.get_all("Authentication-Results", ()))
+    except (ValueError, IndexError, AttributeError, TypeError):
+        return None
+    if re.search(r"\bdmarc=fail", results, re.I):
+        return "fail"
+    return "pass" if re.search(r"\bdmarc=pass", results, re.I) else None
+
+
 def _reply_senders(db):
     """Who may answer each open request, for help desks that reply without the reference to the original email."""
     rows = db.execute(
@@ -356,7 +371,7 @@ def _match_sender(header, senders):
     subject = _header(header, "Subject")
     if "@" not in sender or directory.SUBJECT.lower() not in subject.lower() and not ABOUT_REQUEST.search(subject):
         return None
-    if re.search(r"\bdmarc=fail", _header(header, "Authentication-Results"), re.I):
+    if _verdict(header) == "fail":
         return None  # The mail provider says the sender's address is forged.
     reply_to = parseaddr(_header(header, "Reply-To"))[1].lower()
     matches = [
@@ -376,6 +391,12 @@ def _search(mailbox, *criteria):
     return ids[0].split() if ids and ids[0] else []
 
 
+def _imap_day(moment):
+    """The day before, because the server may use another time zone."""
+    day = datetime.fromisoformat(moment) - timedelta(days=1)
+    return f"{day.day}-{MONTHS[day.month - 1]}-{day.year}"
+
+
 def _folder_id(mailbox, settings):
     """Names the folder whose message numbers can be compared, or None if the server doesn't say."""
     validity = mailbox.response("UIDVALIDITY")[1]
@@ -393,8 +414,7 @@ def _find_replies(mailbox, known, senders=(), after=None, since=None):
     if after is not None:
         recent.update(uid for uid in everything if int(uid) > after)
     elif since:
-        day = datetime.fromisoformat(since) - timedelta(days=1)  # The server may use another time zone.
-        recent.update(_search(mailbox, "SINCE", f"{day.day}-{MONTHS[day.month - 1]}-{day.year}"))
+        recent.update(_search(mailbox, "SINCE", _imap_day(since)))
     try:  # In a busy inbox, replies are soon no longer among the latest messages.
         recent.update(_search(mailbox, "SUBJECT", f'"{directory.SUBJECT}"')[-100:])
     except imaplib.IMAP4.abort:
@@ -432,6 +452,53 @@ def _find_replies(mailbox, known, senders=(), after=None, since=None):
     return found, uids, newest
 
 
+def set_breach_alerts(enabled):
+    """Off unless the user turns it on. Turning it off forgets the alerts."""
+    with REPLY_LOCK, store.connect(write=True) as db:
+        if enabled != bool(store.get_state(db, "breach_alerts")):
+            store.set_state(db, "breach_alerts", store.now() if enabled else None)
+            store.set_state(db, "breaches", None)
+
+
+def finish_breach(key):
+    with store.connect(write=True) as db:
+        store.set_state(db, "breaches", [{**item, "done": item["done"] or item["key"] == key} for item in store.get_state(db, "breaches", [])])
+
+
+def _find_breaches(mailbox, since):
+    """Breach alerts that arrived after the user turned this on. Only headers are requested, never the message."""
+    day = _imap_day(since)
+    uids = _search(mailbox, "FROM", f'"{BREACH_SENDER}"', "SINCE", day)[-50:]
+    if not uids:
+        return []
+    status, rows = mailbox.uid("fetch", b",".join(uids).decode("ascii"), REPLY_HEADERS)
+    if status != "OK":
+        raise imaplib.IMAP4.error("Could not read alert headers.")
+    found, parser = [], BytesHeaderParser(policy=default)
+    for row in rows:
+        if not isinstance(row, tuple) or not isinstance(row[1], bytes):
+            continue
+        header = parser.parsebytes(row[1])
+        subject, received = _header(header, "Subject"), _received(header)
+        # Fake breach alerts are a common scam, so the provider has to vouch for this one.
+        if parseaddr(_header(header, "From"))[1].lower() != BREACH_SENDER or _verdict(header) != "pass":
+            continue
+        if NOT_AN_ALERT.search(subject) or not received or received < since:
+            continue
+        name = BREACH_NAME.search(subject)
+        key = hashlib.sha256(str(header.get("Message-ID") or row[1]).encode()).hexdigest()
+        found.append({"key": key, "name": name[1] if name else None, "at": received, "done": False})
+    return found
+
+
+def _save_breaches(found, since):
+    with store.connect(write=True) as db:
+        if found and store.get_state(db, "breach_alerts") == since:
+            saved = store.get_state(db, "breaches", [])
+            known = {item["key"] for item in saved}
+            store.set_state(db, "breaches", saved + [item for item in found if item["key"] not in known])
+
+
 def sync_replies(check_connection=False):
     """Match new replies and suggest outcomes. Returns how many replies are new."""
     with REPLY_LOCK:
@@ -449,6 +516,7 @@ def sync_replies(check_connection=False):
             for case_id, body in db.execute("""SELECT case_id, body FROM approvals UNION ALL SELECT case_id, body FROM reminders
                     UNION ALL SELECT case_id, body FROM additions WHERE state != 'skipped'"""):
                 sent[case_id] = sent.get(case_id, "") + "\n" + body
+            alerts_since = store.get_state(db, "breach_alerts")
             settled = set(db.execute("SELECT case_id, message_key FROM replies WHERE triage_state IS NOT NULL"))
             still_open = {row[0] for row in db.execute(
                 f"SELECT id FROM cases WHERE replaced_by IS NULL AND status IN ({','.join('?' * len(OPEN_STATUSES))})", OPEN_STATUSES
@@ -457,6 +525,13 @@ def sync_replies(check_connection=False):
             return 0
         suggestions, unread = [], []
         with open_mailbox(settings) as mailbox:
+            if alerts_since:
+                try:
+                    _save_breaches(_find_breaches(mailbox, alerts_since), alerts_since)
+                except imaplib.IMAP4.abort:
+                    raise
+                except imaplib.IMAP4.error:
+                    pass  # Replies matter more. Alerts are looked for again next time.
             if not known:
                 return 0
             folder = _folder_id(mailbox, settings)
@@ -508,6 +583,7 @@ def poll_replies():
         threading.Event().wait(pause)
         pause = 900
         with store.connect() as db:
-            wanted = store.mailbox_settings(db) and db.execute("SELECT 1 FROM deliveries WHERE state = 'accepted' LIMIT 1").fetchone()
+            wanted = store.mailbox_settings(db) and (
+                store.get_state(db, "breach_alerts") or db.execute("SELECT 1 FROM deliveries WHERE state = 'accepted' LIMIT 1").fetchone())
         if wanted:
             check_replies()

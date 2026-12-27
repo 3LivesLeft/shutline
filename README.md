@@ -66,7 +66,7 @@ Being in the directory doesn't mean a broker holds your data.
 
 ### How replies are read
 
-- The mailbox is opened read-only. Only replies matched to Shutline's own open requests are read. Attachments are not.
+- The mailbox is opened read-only. Only replies matched to Shutline's own open requests are read. Attachments are not. [Breach alerts](#breach-alerts) are the one optional extra.
 - A reply normally refers to the email it answers. Some help desks leave that out. Shutline then matches it only if it comes from the broker's own domain or a reply address listed for it (mail from a shared privacy service must also have the broker's own reply-to address), has the request's subject or one about a privacy request, arrived after the request and fits just one open request.
 - Fixed rules run on your device. There is no AI model, and no reply leaves the device.
 - The message text is not stored. Shutline keeps the sender, subject, date and, for an outcome it recorded, one short quote.
@@ -74,6 +74,12 @@ Being in the directory doesn't mean a broker holds your data.
 - After a request is finished, later replies are listed in its history but not read.
 
 The rules can be wrong, so check the quote if an outcome surprises you. To stop replies being read, choose **Don't read my replies** in Settings. [How the rules and two small models compared](docs/reply-triage.md).
+
+### Breach alerts
+
+[Have I Been Pwned](https://haveibeenpwned.com/) is a free, separate service that emails you if your address appears in a new data breach. **Settings → Data breaches** has the link to sign up. Shutline sends it nothing.
+
+If you turn on **Look for breach alerts**, Shutline also checks your inbox for emails from `noreply@haveibeenpwned.com` and shows new alerts on Home. This is off by default. It requests only the headers, never the message, and keeps the breach name and date. An alert is shown only if your email provider reports that the sender passed its checks (DMARC), because fake breach emails are common. Providers that don't report this won't show alerts. Alerts sent to other inboxes, or that arrived before you turned this on, are not found.
 
 ## Countries
 

@@ -912,6 +912,7 @@ def overview(db):
         needs.append({"kind": "reconnect"})
     elif store.get_state(db, "reply_problem") == "auth":
         needs.append({"kind": "reconnect"})
+    needs += [{"kind": "breach", "breach": item} for item in store.get_state(db, "breaches", []) if not item["done"]]
     automatic = is_automatic(db)
     if store.get_state(db, "automatic") is None and profile and store.can_send(options) and store.mailbox_settings(db):
         needs.append({"kind": "automatic"})  # Asked once, after an update from a version that asked about every step.
@@ -941,7 +942,7 @@ def overview(db):
     follow_ups = sum(bool(case["reminder"]) and case["reminder"]["state"] == "queued" and case["status"] == "Sent" for case in cases)
     follow_ups += sum(item["state"] == "queued" for case in cases for item in case["additions"])
     return {
-        "cases": cases, "groups": groups, "automatic": automatic, "repeats": repeats(db), "advertising": advertising(db), "needs": needs, "total": len(cases),
+        "cases": cases, "groups": groups, "automatic": automatic, "repeats": repeats(db), "advertising": advertising(db), "breach_alerts": bool(store.get_state(db, "breach_alerts")), "needs": needs, "total": len(cases),
         "sent": sum(case["sent"] for case in cases), "progress": groups["progress"] + groups["waiting"],
         "waiting": groups["waiting"] + follow_ups, "completed": groups["completed"], "refused": groups["refused"], "closed": groups["closed"],
         "paused": bool(store.get_state(db, "paused")), "retrying": problem.get("kind") == "later",
