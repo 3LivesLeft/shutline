@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.1
+
+### Improved
+
+- **Shutline understands many more replies by itself.** It now reads everyday ways of saying "we've deleted your data", "you've been opted out" and "we hold nothing about you", including replies that start politely or use the company's own name.
+- A standard confidentiality notice at the end of an email no longer hides a clear answer.
+- Replies it couldn't understand before are read again after the update. Shutline still asks you when a reply is unclear.
+
+### Fixed
+
+- "We have deleted your data and will not remove your profile" was recorded as deleted. Shutline now asks you.
+
 ## 0.16.0
 
 ### New

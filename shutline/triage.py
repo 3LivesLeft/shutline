@@ -14,7 +14,7 @@ from html.parser import HTMLParser
 MAX_PART_BYTES = 256 * 1024
 MAX_TEXT = 12000
 MAX_QUOTE = 240
-RULES = 5  # Raise this when the rules change, so that unclear replies are read again.
+RULES = 6  # Raise this when the rules change, so that unclear replies are read again.
 
 def _rx(*patterns):
     return re.compile("|".join(f"(?:{pattern})" for pattern in patterns), re.I)
@@ -124,6 +124,148 @@ COMPLETED_FORMS = {
         ],
     }.items()
 }
+# Polite openings say nothing about the outcome, so they are taken off before the forms are tried. One that sets a
+# condition or a doubt ("after you confirm", "I think") is not listed, so the sentence still fails to match.
+CHECKED = r"(?:checked|searched|reviewed|looked (?:into|through|in)|investigated|(?:run|ran|carried out|conducted|completed|performed|done) an? (?:\w+ )?(?:search|check|review)|had a look(?: (?:through|in|at))?|gone ahead)"
+OPENING = re.compile(
+    r"(?:(?:hi|hello|hey|dear)(?: [\w'.-]+){0,3}[,!] "
+    r"|(?:thank you|thanks|many thanks)(?: (?:so|very) much)?(?: for (?:your|contacting|reaching|getting|writing|the)\b[\w' -]{0,60})?(?:,(?: and)?| and| -) "
+    r"|(?:good news|unfortunately|apologies|great news|regarding your request|with regards? to your request)[,!:] "
+    r"|(?:as )?per (?:my|our|your|the) (?:\w+ ){0,2}(?:check|search|review|records|request|email|investigation), "
+    r"|(?:after|following|upon|on|based on|according to|having (?:done|completed|conducted|carried out)) (?:(?:a|an|the|our|my|your|further|careful|thorough|full|initial|internal|recent|completed|quick|detailed) )*"
+    r"(?:checks?|search|searches|review|reviewing|investigation|records|request|email|checking|searching)"
+    r"(?: (?:of|in|through|across) (?:all )?(?:of )?our (?:\w+ )?(?:systems?|databases?|records|files))?, "
+    rf"|(?:(?:we|i|our team)(?:'ve| have| has)? )(?:now |just |also )?(?:{CHECKED})(?: (?:this|(?:all |all of )?our (?:\w+ )?(?:systems?|databases?|records|files)|our (?:systems?|databases?|records)|your request|(?:for )?(?:your (?:details|name|e-?mail(?: address)?)(?: and (?:name|e-?mail(?: address)?))?|you)(?: in our (?:systems?|databases?|records))?))?(?: for you)?,? (?:and|but) "
+    r"|(?:we|i)(?: can|'d like to| would like to| am writing to| are writing to|'m writing to|'re writing to| am pleased to| are pleased to| are happy to| am happy to|'m happy to|'re happy to| wish to| want to)?(?: now| hereby)? "
+    r"(?:confirm|inform you|let you know|advise(?: you)?|notify you|report)(?: to you)?(?: that)? "
+    r"|can (?:now )?confirm (?:that )?|(?:we|i) regret to inform you (?:that )?|having (?:now )?(?:checked|searched|looked), |as far as (?:we|i) can (?:see|tell), "
+    r"|(?:this (?:email |message |is )?(?:is )?to|just to|to) (?:confirm|let you know|inform you|advise you|notify you)(?: that|,)? "
+    r"|(?:our|the) (?:records|search(?:es)?|checks?|systems?) (?:show|shows|showed|indicate|indicates|confirm|confirms|confirmed)(?: that)? "
+    r"|(?:please (?:note|be advised|be informed|be assured|rest assured)|rest assured|it (?:looks like|appears)|kindly note)(?: that)? "
+    r"|(?:at this time|at present|currently|as of today|to date),? )", re.I)
+BLOCKED = r"(?:suppression|do[- ]not[- ](?:contact|call|email|mail|sell)|no[- ]contact|opt[- ]?out|exclusion|unsubscribed?|removal|block(?:ed)?|blacklist|blocklist|deny) ?(?:lists?|file|register|database)?"
+AT = rf"(?:{YOU}|under|against|with|using)"
+ANYONE = rf"(?:{PERSON}|this (?:particular )?(?:e-?mail(?: address)?|name)|(?:the )?(?:e-?mail(?: address)? |address )?{EMAIL}|the e-?mail(?: address)?(?:{GIVEN}| you(?:'ve| have)? (?:contacted us|wrote|written|emailed us|used) (?:from|with)))"
+WITHIN = r"(?:(?:in|on|within|from) (?:any of |all of |all )?our (?:(?:own|internal|entire|current|live|contact|prospect|company) )?(?:systems?|databases?|records|platform|files|side)|on file)"
+OF_ANYONE = rf"(?: (?:that (?:is|are|was|were) )?{AT} {ANYONE})"
+FROM = rf"(?: (?:from|in) (?:{SYSTEMS}|our (?:current|live|contact|prospect|company|production) (?:systems?|databases?)))"
+MORE_FORMS = {
+    outcome: re.compile(rf"(?:{'|'.join(forms)})[.!]?", re.I)
+    for outcome, forms in {
+        "deleted": [
+            rf"{HAVE}(?:found|located|identified) your {THINGS},? and (?:(?:we |i )?(?:have |has )?{ADVERB}{ERASED} (?:it|them)|(?:it|they) {BEEN}{ERASED}){FROM}?",
+            rf"{HAVE}{ERASED} (?:(?:all |any )(?:of )?(?:the )?{THINGS}{OF_ANYONE}|(?:you|your (?:e-?mail(?: address)?|contact)){FROM}){FROM}?",
+            rf"(?:(?:all |any )(?:of )?(?:the )?|the ){THINGS}{OF_ANYONE} {BEEN}{ERASED}{FROM}?",
+            rf"(?:you|your (?:e-?mail(?: address)?|contact)) {BEEN}{ERASED}{FROM}",
+            rf"your {THINGS} no longer exists? {WITHIN}",
+            rf"(?:we|i) (?:can )?confirm the (?:deletion|removal|erasure) of (?:all )?your {THINGS}{FROM}?",
+            rf"{HAVE}completed the (?:deletion|removal|erasure) of (?:all )?your {THINGS}{FROM}?",
+            rf"the requested {THINGS} {BEEN}{ERASED}{FROM}?",
+            rf"(?:all (?:of )?)?your {THINGS} (?:is|are) (?:now |already )?{ERASED}{FROM}",
+            rf"(?:all (?:of )?)?your {THINGS} (?:is|are) no longer (?:held |stored |present |available )?(?:in|on|within) {SYSTEMS}",
+            rf"your (?:\w+ )?(?:erasure|deletion|removal) request {BEEN}(?:fulfilled|completed?)(?: successfully)?",
+            rf"your (?:\w+ )?(?:erasure|deletion|removal) request (?:has|have) (?:now )?been (?:successfully (?:processed|actioned)|(?:processed|actioned) successfully)",
+            rf"(?:we|i) have (?:now )?(?:successfully (?:processed|completed|actioned|fulfilled)|fulfilled) your (?:\w+ )?(?:erasure|deletion|removal) request",
+            rf"(?:we|i) (?:do not|no longer) (?:hold|have|store) (?:any |your ){THINGS} (?:any ?more|any longer)",
+        ],
+        "suppressed": [
+            rf"{HAVE}opted you out of (?:the |any )?(?:sale|sharing|sale (?:and|or) sharing) of your (?:personal )?(?:data|information)",
+            rf"{HAVE}(?:blocked|suppressed|blacklisted) (?:you|your (?:{THINGS}|e-?mail(?: address)?))(?: (?:in|on|from|across) {SYSTEMS})?",
+            rf"(?:you|your (?:{THINGS}|e-?mail(?: address)?)) (?:is|are) now (?:suppressed|opted out)(?: (?:in|on|from|across) {SYSTEMS})?",
+            rf"(?:you|your (?:{THINGS}|e-?mail(?: address)?)) {BEEN}(?:blocked|suppressed|blacklisted)(?: (?:in|on|from|across) {SYSTEMS})?",
+            rf"{HAVE}(?:added|placed|put) (?:you|your (?:{THINGS}|name|e-?mail(?: address)?)) (?:to|on|onto|in) (?:our|the) (?:\w+ )?{BLOCKED}",
+            rf"(?:you|your (?:{THINGS}|name|e-?mail(?: address)?)) {BEEN}(?:added|placed|put) (?:to|on|onto|in) (?:our|the) (?:\w+ )?{BLOCKED}",
+            rf"you {BEEN}{ERASED} from (?:all |any )?(?:of )?(?:our |the )?{LIST}",
+            rf"your (?:\w+ )?(?:opt[- ]?out|unsubscribe) request {BEEN}(?:processed|completed|actioned|fulfilled)(?: successfully)?",
+        ],
+        "no_data": [
+            rf"(?:(?:we|i) )?(?:(?:do|did|could|can|have) ?not (?:currently |actually )?(?:{KEEP}|find|found|see|locate|located|identify|identified)|(?:were|was|are|am) (?:unable|not able) to (?:find|see|locate|identify)) "
+            rf"(?:any|a) (?:(?:matching|existing) )?{HELD}{OF_ANYONE}(?: {WITHIN})?",
+            r"(?:our|the|this) search (?:returned|found|produced) no (?:results|matches|records) for your (?:name|details|e-?mail(?: address)?)",
+            rf"(?:we|i) (?:are|am) not (?:currently )?(?:holding|processing|storing)(?: or (?:holding|processing|storing))? any {HELD}{OF_ANYONE}",
+            rf"your {THINGS} (?:is|are) not (?:held|stored|processed)(?: or (?:held|stored|processed))? by us",
+            r"(?:(?:we|i) )?(?:found|see) no (?:results|matches|match)(?: for (?:you|your (?:name|details|e-?mail(?: address)?)))?",
+            rf"(?:(?:we|i) )?(?:(?:do|did|could|can|have) ?not (?:find|found|see|locate|located|identify|identified)|(?:were|was|are|am) (?:unable|not able) to (?:find|see|locate|identify)) "
+            rf"(?:any |a )?(?:matching {HELD}|match(?:es)?(?: for {ANYONE})?)(?: {WITHIN})?",
+            rf"(?:(?:we|i) )?(?:do|did|could|can) ?not (?:currently )?(?:have|hold|store|find|see|locate) (?:you|your (?:{THINGS}|name|e-?mail(?: address)?)|{EMAIL}|this e-?mail(?: address)?) {WITHIN}",
+            rf"(?:(?:we|i) )?(?:currently )?(?:hold|have|found|see|can find|could find|can see) (?:no|zero) (?:(?:matching|existing) )?{HELD}{OF_ANYONE}(?: {WITHIN})?",
+            rf"(?:there (?:is|are|was|were) )?no (?:(?:matching|existing) )?{HELD}{OF_ANYONE}(?: (?:(?:is|are|was|were|could be|has been|have been) )?(?:held|found|stored|located|present|identified))?(?: {WITHIN})?",
+            rf"no (?:(?:matching|existing) )?{HELD} (?:is|are|was|were|could be|has been|have been) (?:held|found|stored|located|identified){OF_ANYONE}(?: {WITHIN})?",
+            rf"(?:you|your (?:{THINGS}|name|e-?mail(?: address)?)|this e-?mail(?: address)?|{EMAIL}) (?:(?:do|does|did) not (?:currently )?(?:appear|exist|show up)|(?:is|are|was|were) not (?:currently )?(?:held|found|stored|present|listed|included)?|(?:could|can) ?not be (?:found|located)) ?{WITHIN}",
+        ],
+    }.items()
+}
+JOINED = re.compile(r",? so (?:that )?(?=(?:we|you|it|they) (?:will|should) )|(?:,|;)? and (?:also )?(?=(?:we|i|you|your|it|have|has|added|placed|put|blocked|suppressed|deleted|removed|erased|opted|unsubscribed|there|no|do|did)\b)", re.I)
+AFTER = re.compile(rf"(?:(?:so )?(?:we|you|it|they) )?(?:will not|will no longer|should no longer|should not) (?:be |receive |appear |contact |hear |use |sell |share |process )[\w' ]{{1,80}}[.]?", re.I)
+
+
+def _is_doubtful(sentence):
+    """"You will not be removed" must never pass as a harmless ending."""
+    return re.search(r"\b(?:delet|eras|remov|suppress|opted|until|unless|if|but|only|except)", sentence, re.I)
+
+
+def _completed(sentence):
+    """The outcome a sentence reports as already done, or None. Every part of the sentence has to be understood."""
+    def outcome(part):
+        for forms in (COMPLETED_FORMS, MORE_FORMS):
+            for key, form in forms.items():
+                if form.fullmatch(part):
+                    return key
+        return None
+
+    for short, full in (("'ve", " have"), ("'re", " are"), ("'m", " am")):
+        sentence = re.sub(rf"\b(we|you|i){short}\b", rf"\1{full}", sentence, flags=re.I)
+    sentence = re.sub(r",? so (?:there is )?no further action is (?:needed|required)(?: from you)?(?=[.!]?$)", "", sentence, flags=re.I)
+    if re.search(rf"\b(?:not|never|cannot) (?:be )?(?:delet|eras|remov|suppress|stop)", sentence, re.I):
+        return None
+    for turn in range(6):
+        if found := outcome(sentence) or turn and re.match(ERASED, sentence, re.I) and outcome("we have " + sentence):
+            return found
+        opening = OPENING.match(sentence)
+        if not opening:
+            break
+        sentence = sentence[opening.end():]
+    parts = JOINED.split(sentence)
+    if not 1 < len(parts) < 5:
+        return None
+    results = []
+    for index, part in enumerate(parts):
+        found = outcome(part) or index and (outcome("we have " + part) or outcome("we " + part))
+        if not found and not (index and AFTER.fullmatch(part) and not _is_doubtful(part)):
+            return None
+        results.append(found)
+    return next((key for key in ("deleted", "suppressed", "no_data") if key in results), None)
+
+
+def _own_name(text, company):
+    """Read "Acme does not hold" and "Acme's database" as "we do not hold" and "our database"."""
+    for name in sorted({company, re.sub(r"\s*\(.*\)|,? (?:Ltd|Limited|Inc|LLC|plc)\.?$", "", company)}, key=len, reverse=True):
+        if len(name) < 3:
+            continue
+        name = rf"\b{re.escape(name)}"
+        text = re.sub(name + r"['’]s (?=(?:\w+ )?(?:systems?|databases?|records|platform|files|website)\b)", "our ", text)
+        text = re.sub(rf"\b(from|in|on) {name} (?=(?:systems?|databases?|records|platform|files|website)\b)", r"\1 our ", text)
+        text = re.sub(rf"\b(from|in|on) {name}(?=[.!]?(?:\s|$))", r"\1 our platform", text)
+        for theirs, ours in (("does not", "do not"), ("doesn't", "do not"), ("has", "have"), ("holds", "hold"), ("did not", "did not"), ("no longer holds", "no longer hold")):
+            text = re.sub(rf"{name} {theirs}\b", f"we {ours}", text)
+    return text
+
+
+# Text under almost every business email. "If you have received this message in error" is not about the request.
+FOOTER = _rx(
+    r"^(?:(?:please )?(?:note|notice|disclaimer|confidentiality notice)[:,]? )?(?:this|the|any) (?:(?:contents?|information) (?:of|in|contained in) (?:this )?)?(?:e-?mail|message|communication|transmission)\b.*\b(?:confidential|privileged|intended|addressee|recipient|virus(?:es)?)\b",
+    r"^if you (?:are not|have|received|believe)\b.*\b(?:in error|by mistake|intended (?:recipient|addressee)|addressee)\b",
+    r"^(?:any )?(?:unauthori[sz]ed )?(?:use|disclosure|copying|distribution|review|dissemination)\b.*\b(?:prohibited|unlawful|forbidden)\b",
+    r"\bregistered (?:office|in england|company|number|address)\b",
+    r"^please (?:consider|think (?:of|about)) the environment\b",
+)
+ABOUT_YOU = _rx(rf"\b(?:your|you(?:'re)? in|about you|on you) (?:\w+ )?{NOUN}\b", r"\b(?:we|i) (?:still|also)\b", rf"\b{ERASED}\b.*\byour\b")
+# True of any deletion, so these don't cast doubt on one that is already reported.
+AFTERCARE = _rx(
+    r"^(?:(?:please note|please be aware|note)(?: that)?,? )?(?:it (?:may|can|could|might) take|(?:please )?allow)\b[^.]*\b(?:hours?|days?|weeks?)\b[^.]*\b(?:take effect|(?:fully )?(?:reflected|propagate|update|updated|appear)|search (?:results|engines))\b[^.]*[.]?$",
+    r"^(?:(?:please note|please be aware|note)(?: that)?,? )?(?:google|bing|search engines?|cached (?:copies|results|pages|versions))\b[^.]*\b(?:cached?|results|search|copies|show)\b[^.]*[.]?$",
+    rf"^(?:(?:please note|please be aware|note|however)(?: that)?,? )?(?:your {THINGS}|you|it) (?:may|could|might) (?:be (?:collected|added|found|listed)|re-?appear|appear) (?:again )?(?:in (?:our \w+|the future|future)|at a later date|if|later)\b[^.]*[.]?$",
+)
 # A completed outcome is dropped if any other sentence suggests there is more to it.
 UNFINISHED = _rx(
     r"\b(?:still|remains?|remaining|on file|restored|reinstated|again|checking|checked|look(?:ing)? into|"
@@ -278,18 +420,18 @@ def _expand(sentence):
     return re.sub(r"n't\b", " not", sentence, flags=re.I)
 
 
-def suggest(text):
+def suggest(text, company=""):
     """Return {outcome, quote, asks_details}, or None when no outcome is clear."""
     if len(text) > MAX_TEXT:
         return None
     found, asks, blocking, redirects, again, unfinished, optional = {}, [], [], [], [], False, False
     for original in sentences(text):
         sentence = _expand(original)
-        completed = next((key for key, form in COMPLETED_FORMS.items() if form.fullmatch(sentence)), None)
+        completed = _completed(_own_name(sentence, company))
         if completed:
             found.setdefault(completed, original)
             continue
-        if RIGHTS.search(sentence):
+        if RIGHTS.search(sentence) or AFTERCARE.search(sentence) or FOOTER.search(sentence) and not ABOUT_YOU.search(sentence):
             continue
         if OPTIONAL.search(sentence):
             optional = True
