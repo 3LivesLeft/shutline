@@ -84,7 +84,7 @@ def plain(text):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--split", choices=("dev", "heldout", "adversarial", "final", "blind"))
+    parser.add_argument("--split", choices=("dev", "heldout", "adversarial", "final", "blind", "common"))
     parser.add_argument("--server")
     parser.add_argument("--pid", type=int, help="llama-server process ID, to report its peak memory")
     parser.add_argument("--hybrid", action="store_true",
@@ -95,7 +95,7 @@ def main():
     cases = [case for case in cases if args.split in (None, case["split"])]
 
     def classify(body):
-        answer = triage.suggest(body) if args.hybrid or not args.server else None
+        answer = triage.suggest(body, "Acme") if args.hybrid or not args.server else None
         if answer or not args.server:
             return answer
         answer = ask_model(args.server, body)

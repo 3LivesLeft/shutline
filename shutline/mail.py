@@ -271,12 +271,12 @@ def without_own_words(text, sent):
     return text
 
 
-def suggest_outcomes(mailbox, matched, sent=None):
+def suggest_outcomes(mailbox, matched, sent=None, companies=None):
     """Return review suggestions. The reply text is dropped as soon as it is classified."""
     results = []
     for case_id, key, uid in matched[-20:]:
         try:
-            suggestion = triage.suggest(without_own_words(fetch_reply_text(mailbox, uid) or "", (sent or {}).get(case_id, "")))
+            suggestion = triage.suggest(without_own_words(fetch_reply_text(mailbox, uid) or "", (sent or {}).get(case_id, "")), (companies or {}).get(case_id, ""))
         except (imaplib.IMAP4.abort, OSError):
             break  # The connection is gone. Unread replies are tried again on the next check.
         except (imaplib.IMAP4.error, ValueError, IndexError, TypeError, AttributeError):
@@ -517,6 +517,7 @@ def sync_replies(check_connection=False):
                     UNION ALL SELECT case_id, body FROM additions WHERE state != 'skipped'"""):
                 sent[case_id] = sent.get(case_id, "") + "\n" + body
             alerts_since = store.get_state(db, "breach_alerts")
+            companies = dict(db.execute("SELECT id, company FROM cases"))
             settled = set(db.execute("SELECT case_id, message_key FROM replies WHERE triage_state IS NOT NULL"))
             still_open = {row[0] for row in db.execute(
                 f"SELECT id FROM cases WHERE replaced_by IS NULL AND status IN ({','.join('?' * len(OPEN_STATUSES))})", OPEN_STATUSES
@@ -540,7 +541,7 @@ def sync_replies(check_connection=False):
             found, uids, newest = _find_replies(mailbox, known, senders, after, since)
             if use_triage:
                 unread = [(*reply, uid) for reply, uid in uids.items() if reply not in settled and reply[0] in still_open]
-                suggestions = suggest_outcomes(mailbox, unread, sent)
+                suggestions = suggest_outcomes(mailbox, unread, sent, companies)
         new = 0
         with store.connect(write=True) as db:
             for reply in found:

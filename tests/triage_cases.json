@@ -1111,5 +1111,1391 @@
   "expected": "not_completed",
   "evidence": "",
   "body": "Your information has been removed from the draft report."
+ },
+ {
+  "id": "common-a01",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nPer my check, we do not have any data associated with this email in our database.\n\nPlease, let me know if you have any other questions or concerns.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a02",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI have checked our systems and I can't see any records under your name or email address.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a03",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nAfter a thorough search, we can confirm that no personal data relating to you is held in our systems.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a04",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe've looked into this and there are no records linked to your email address.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a05",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour email address does not appear in our database.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a06",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nUnfortunately, we could not find any profile under the email address you provided.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a07",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nUpon review, we don't currently hold any information about you.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a08",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe do not have your email address in our system.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a09",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nNo profile was found for alex@example.org.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a10",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nThank you for your email, we have no information on you in our database.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a11",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nAcme does not hold any personal data about you.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a12",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI can confirm that you are not in our database.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a13",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nOur records show that we do not hold any data about you.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a14",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe ran a search and did not find any matching records.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a15",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI have found your profile and removed it from our database.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a16",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour information has been successfully removed from our database. Please allow up to 48 hours for the changes to take effect.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a17",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nAs per your request, we have deleted all of your data from our systems.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a18",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour data deletion request has been processed successfully.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a19",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have successfully processed your removal request.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a20",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nThis is to let you know that your record has been removed from Acme's database.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a21",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour personal information has been deleted. Please note that Google may still show cached results for a few weeks.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a22",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have deleted your data. Your information may be collected again in future if it appears in public sources.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a23",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nAll data associated with your email address was permanently erased from our platform.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a24",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nGood news! We've removed your details from our database. For more information, please see our privacy policy.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a25",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have located your record and it has been deleted.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a26",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour data has been removed. This action is permanent and cannot be undone.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a27",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nOur team has removed your profile from our platform.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a28",
+  "split": "common",
+  "expected": "suppressed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour email address has been blocked in our system.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a29",
+  "split": "common",
+  "expected": "suppressed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have added your email address to our do not contact list.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a30",
+  "split": "common",
+  "expected": "suppressed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYou have been opted out and will no longer receive marketing emails from us.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a31",
+  "split": "common",
+  "expected": "suppressed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have added you to our exclusion list.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a32",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe do not have all your data in our database.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a33",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe do not have the details you provided.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a34",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe could not identify you from the information provided.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a35",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have deleted the details you provided.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a36",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have removed your data from our email system.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a37",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe do not hold any data about you in our US database.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a38",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI have found your profile in our database.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a39",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe found your record and have not removed it.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a40",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have your data in our database.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a41",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nAfter you confirm, we have removed your data.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a42",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nOnce your identity is confirmed, your data has been deleted.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a43",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe do not have any data about you in our database and have your profile in our records.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a44",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI think we have deleted your data.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a45",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have not found your data yet.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a46",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have deleted most of your data.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a47",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour data was removed from our database but has been added again.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a48",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour deletion request has been received.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a49",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour deletion request has been processed by our team and passed to legal.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a50",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYou will not receive further emails from us about this ticket.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a51",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have found no reason to delete your data.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a52",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have no plans to remove your profile.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a53",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nNo, your data has been found in our database.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a54",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have deleted your data. We still have your profile.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a55",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour data has been deleted from Acme, not from our database.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a56",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe cannot confirm that your data has been deleted.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a57",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe cannot confirm that we hold no data about you.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a58",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI am not able to confirm your data has been removed from our database.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-a59",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nIs your data in our database? No data is found without your email.\n\nKind regards,\nSam\n\nThis email and any attachments are confidential and intended only for the addressee. If you have received this message in error, please notify the sender and delete it."
+ },
+ {
+  "id": "common-b01",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI've had a look through our database and couldn't find any record of you.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b02",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have performed a search and there is no data relating to you in our systems.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b03",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe can confirm we hold no personal data on you.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b04",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour details are not in our database.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b05",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nFollowing a full search of our systems, we were unable to locate any information relating to you.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b06",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nIt appears that we do not have any information about you.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b07",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe did not find your email in our database, so no further action is needed.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b08",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nThere is no profile for you on our platform.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b09",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe don't have any records for alex@example.org in our system.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b10",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nPlease be advised that your information was not found in our records.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b11",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe searched for your email address and found no results.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b12",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nAt this time we do not hold any personal information about you.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b13",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe've deleted your information and added you to our suppression list.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b14",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour profile has now been removed and will not appear in our search results.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b15",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe are happy to inform you that your data has been deleted from our database.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b16",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nDone! Your data has been deleted.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b17",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI've gone ahead and removed your details from our database.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b18",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour request has been completed and your data has been removed.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b19",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have removed your contact information from our database. It may take up to 24 hours for this to be reflected.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b20",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nPlease be informed that your personal data was deleted from our systems on 12 December 2026.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b21",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour information has been removed from Acme.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b22",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nAcme has deleted your personal data.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b23",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nThe requested data has been deleted.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b24",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour account and all associated data have been permanently deleted.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b25",
+  "split": "common",
+  "expected": "suppressed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYou've been unsubscribed.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b26",
+  "split": "common",
+  "expected": "suppressed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have opted you out of the sale of your personal information.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b27",
+  "split": "common",
+  "expected": "suppressed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour email has been added to our blocklist and you will not be contacted again.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b28",
+  "split": "common",
+  "expected": "suppressed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe've placed your details on our do-not-contact list.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b29",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe do not have any data about you in our marketing tool, and we have your data in our sales database.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b30",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI've had a look and found your record.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b31",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe can confirm we hold personal data on you.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b32",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe can confirm that we do not hold data about you in Europe.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b33",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nIf we have your data, it has been deleted.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b34",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour data has been deleted. If you received this message in error, we still hold your profile.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b35",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour data has been removed, but it may still be available to customers who exported it, and we also keep a copy.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b36",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have deleted your data and will not remove your profile.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b37",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe've deleted your data and added you to our newsletter list.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b38",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYou are not in our suppression database.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b39",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour email address has been blocked by our spam filter.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b40",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour email has been removed from our spam folder.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b41",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour request has been processed successfully.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b42",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour request was added to our removal list.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b43",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have placed your request on our removal list.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b44",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nOur records show that your data has been deleted from one database.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b45",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nTo confirm your data has been deleted, click the link below.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b46",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nTo confirm, we have your data in our records.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b47",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe do not have a profile picture for you.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b48",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nBased on our records, your data has been deleted twice but was added again.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b49",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have deleted your data. It will be added again next month.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b50",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nThere is no data protection officer for you to contact.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b51",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nDo we have any data about you in our database? We are checking.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b52",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe did not find any data about you that we need to delete.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b53",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nNo data about you has been deleted.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b54",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nNo profile was deleted from our database.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b55",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have not deleted your data from our database.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b56",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nOur systems show that your data has been deleted from Google.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b57",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour data will be deleted and we have added you to our suppression list.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-b58",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour data has been deleted and your profile is now active.\n\nBest,\nJo Smith\nPrivacy Team\n\nCONFIDENTIALITY NOTICE: This message is intended for the named recipient. If you are not the intended recipient, please delete it. Registered in England No. 0123456."
+ },
+ {
+  "id": "common-c01",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have reviewed your request and can confirm that we do not hold any personal data relating to you.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c02",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nHaving checked, we have no record of your email address.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c03",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI've searched for your name and email in our database but there are no matches.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c04",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe regret to inform you that no information matching your details was found.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c05",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nOur team has checked and your data is not stored in our database.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c06",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour email is not in our system.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c07",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI'm unable to find any profile matching the email address provided.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c08",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nAs far as we can see, you're not in our database.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c09",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have no personal data about you on file.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c10",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe couldn't find you in our database.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c11",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour data has been deleted as requested.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c12",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have completed the deletion of your personal data.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c13",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI have now deleted your record from our CRM.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c14",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nThanks for reaching out. We have removed your profile and all associated data from our database.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c15",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour contact details have been removed from our database and you won't be contacted by us again.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c16",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nHi Alex, your profile is deleted from our database.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c17",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nAs requested, your personal data has been permanently removed from all our systems.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c18",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe confirm the deletion of your data from our systems.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c19",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nAll of your information has been removed from our records. Let me know if there's anything else I can help with.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c20",
+  "split": "common",
+  "expected": "suppressed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have added your details to our suppression list so you won't be contacted again.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c21",
+  "split": "common",
+  "expected": "suppressed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour opt-out request has been processed.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c22",
+  "split": "common",
+  "expected": "suppressed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYou have been removed from our mailing list.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c23",
+  "split": "common",
+  "expected": "suppressed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe've opted you out and you'll no longer appear in our products.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c24",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have removed your profile and will add it again when the source updates.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c25",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe could not find you in our database because you did not give your full name. Please reply with it.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c26",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have no record of your request.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c27",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour data is not deleted from our database.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c28",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have completed the first stage of deleting your data.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c29",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI've searched for your name and found three profiles.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c30",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI've checked and your data is stored in our database.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c31",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour data has been deleted from our test database.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c32",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nIt appears that your data has been deleted, but I need to check.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c33",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nIt appears that your data may have been deleted.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c34",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYou have been removed from our database of open tickets.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c35",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have no data about you, except your email address.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c36",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have no data about you apart from your purchase history.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c37",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have opted you out of cookies.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c38",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYou are not on our suppression list.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c39",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have deleted your data from our database and from tomorrow will collect it again.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c40",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nThank you for asking whether we have deleted your data.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c41",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nThank you for confirming that you have deleted your data.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c42",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nAt present your data is in our database.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c43",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe found no match. Please send your other email addresses so we can continue.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c44",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour removal request has been processed but could not be completed.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c45",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe would like to confirm whether your data has been deleted.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c46",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have asked our team to delete your data and added you to our suppression list.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c47",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour data has been removed. You can ask for the data we keep about you at any time.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c48",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have found no data about you yet.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-c49",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nThere are no records about you that we can share.\n\nMany thanks,\nThe Support Team\n\nThis e-mail is confidential. If you received it by mistake, please let the sender know."
+ },
+ {
+  "id": "common-d01",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have completed our search and found no personal data relating to you.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d02",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe checked our database and your email address is not there.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d03",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nThanks for your message. We don't hold any data on you.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d04",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nPlease note that we have no records matching your name or email address.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d05",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI can see no record of your details on our system.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d06",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nOur search returned no results for your email address.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d07",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe are not currently processing any personal data about you.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d08",
+  "split": "common",
+  "expected": "no_data",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe can confirm your data is not held by us.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d09",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have now removed all of your personal information from our database.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d10",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour profile was successfully deleted.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d11",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe've processed your request and deleted your data from our database.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d12",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI have removed your details from our system.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d13",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nPlease be assured that your data has been erased.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d14",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour record no longer exists in our database.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d15",
+  "split": "common",
+  "expected": "deleted",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour data has been removed from our database, and we have added your email to our suppression list.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d16",
+  "split": "common",
+  "expected": "suppressed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYou have been successfully opted out.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d17",
+  "split": "common",
+  "expected": "suppressed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have added your email address to our suppression list.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d18",
+  "split": "common",
+  "expected": "suppressed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour details are now suppressed in our database.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d19",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have not been able to confirm that your data has been deleted.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d20",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI can confirm that I have asked for your data to be deleted.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d21",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI can confirm that your request to have your data deleted has been received.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d22",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour details have been removed from our website but remain in our database.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d23",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYour data has been deleted so that we can add the updated version.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d24",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have no data about you that is wrong.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d25",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYou have been removed from our waiting list.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d26",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nHaving checked, we have your details in our database.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d27",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nAs far as we can see, your data is still there.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d28",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe have completed the deletion of your request.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d29",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nWe confirm the deletion of your data will take place in January.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d30",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nI'm unable to find any profile. Can you send me the link to it?\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d31",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nYou're in our database and your data has been verified.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
+ },
+ {
+  "id": "common-d32",
+  "split": "common",
+  "expected": "not_completed",
+  "evidence": "",
+  "body": "Hi Alex,\n\nHas your data been removed from our database? Yes, if you filled in the form.\n\nRegards,\nPrivacy\n\nThis message may contain confidential information. If you are not the intended recipient, notify us and delete it."
  }
 ]

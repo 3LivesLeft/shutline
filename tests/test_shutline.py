@@ -104,7 +104,7 @@ class TriageRules(unittest.TestCase):
         correct = 0
         for case in CASES:
             with self.subTest(case["id"]):
-                answer = triage.suggest(case["body"])
+                answer = triage.suggest(case["body"], "Acme")
                 outcome = answer["outcome"] if answer else "none"
                 if case["expected"] == "not_completed":
                     self.assertNotIn(outcome, COMPLETED)
@@ -112,7 +112,7 @@ class TriageRules(unittest.TestCase):
                 else:
                     self.assertIn(outcome, (case["expected"], "none"))
                     correct += outcome == case["expected"]
-        self.assertGreaterEqual(correct, 148)
+        self.assertGreaterEqual(correct, 342)
 
     def test_quotes_come_from_the_reply(self):
         for case in CASES:
@@ -1301,6 +1301,26 @@ class Automatic(LateReplies):
         self.assertIn("Record the reply", self.request())
         self.request(undo=reply_id)
         self.assertEqual(self.status("cognism-uk"), "Sent")
+
+    def test_a_polite_opening_and_a_footer_do_not_hide_the_answer(self):
+        self.begin()
+        body = ("Hi,\n\nThank you for contacting us.\n\nPer my check, we do not have any data associated with this email in our database.\n\n"
+                "Please, let me know if you have any other questions or concerns.\n\nBest regards,\nSam\n\n"
+                "If you have received this message in error, please delete it.")
+        with mock.patch.object(triage, "suggest", return_value=None), mock.patch.object(triage, "RULES", 5):  # As 0.16.0 read it.
+            mail.read_unclear_again()
+            self.reply(5, body)
+            self.check()
+        self.assertEqual(self.status("cognism-uk"), "Sent")
+        mail.read_unclear_again()  # Runs when the app starts.
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "No data held")
+
+    def test_a_broker_may_use_its_own_name(self):
+        self.begin()
+        self.reply(5, "Cognism does not hold any personal data about you.")
+        self.check()
+        self.assertEqual(self.status("cognism-uk"), "No data held")
 
     def test_better_rules_read_unclear_replies_again(self):
         self.begin()
